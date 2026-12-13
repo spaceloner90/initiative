@@ -1,3 +1,4 @@
+import { BookmarkPlus, Lock, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTrackerStore } from '../../state/useTrackerStore';
 import { ClickableRollText } from '../../systems/ClickableRollText';
@@ -8,16 +9,24 @@ export function NotesModal() {
   const setActiveModal = useTrackerStore((s) => s.setActiveModal);
   const selectedIds = useTrackerStore((s) => s.selectedIds);
   const characters = useTrackerStore((s) => s.characters);
+  const previewReference = useTrackerStore((s) => s.previewReference);
   const updateSelectedNotesAndChallenge = useTrackerStore(
     (s) => s.updateSelectedNotesAndChallenge,
   );
+  const spawnEntryToShelf = useTrackerStore((s) => s.spawnEntryToShelf);
+  const copyEntryToLibrary = useTrackerStore((s) => s.copyEntryToLibrary);
   const executeRollExpression = useTrackerStore((s) => s.executeRollExpression);
 
   const [isEditing, setIsEditing] = useState(false);
   const [notesDraft, setNotesDraft] = useState('');
   const [challengeDraft, setChallengeDraft] = useState('');
 
-  const primary = selectedIds.length > 0 ? characters[selectedIds[0]] : undefined;
+  const isReadOnlyRef = Boolean(previewReference);
+  const primary = previewReference
+    ? previewReference.entry
+    : selectedIds.length > 0
+      ? characters[selectedIds[0]]
+      : undefined;
 
   useEffect(() => {
     if (activeModal === 'notes' && primary) {
@@ -31,9 +40,10 @@ export function NotesModal() {
 
   const systemPlugin = getGameSystem(primary.system);
   const StatBlockComponent = systemPlugin.StatBlockView;
-  const extraCount = selectedIds.length - 1;
+  const extraCount = isReadOnlyRef ? 0 : selectedIds.length - 1;
 
   const handleToggleEdit = () => {
+    if (isReadOnlyRef) return;
     if (isEditing) {
       updateSelectedNotesAndChallenge(notesDraft, challengeDraft);
       setIsEditing(false);
@@ -54,9 +64,9 @@ export function NotesModal() {
         className="bg-white rounded-xl shadow-2xl p-6 w-full max-w-2xl h-full max-h-[85vh] flex flex-col"
       >
         {/* Header */}
-        <div className="flex justify-between items-center mb-4 flex-shrink-0 gap-3">
+        <div className="flex justify-between items-center mb-4 flex-shrink-0 gap-3 flex-wrap">
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-xl font-bold text-gray-800 truncate">
                 {primary.name || 'Unnamed Character'}
                 {extraCount > 0 ? ` (+${extraCount} others)` : ''}
@@ -66,17 +76,50 @@ export function NotesModal() {
               >
                 {systemPlugin.label}
               </span>
+              {isReadOnlyRef && previewReference && (
+                <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded bg-gray-100 text-gray-600 border border-gray-200">
+                  <Lock className="w-3 h-3" />
+                  {previewReference.packName}
+                </span>
+              )}
             </div>
           </div>
 
           <div className="flex items-center gap-2 flex-shrink-0">
-            <button
-              type="button"
-              onClick={handleToggleEdit}
-              className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg shadow transition-colors cursor-pointer"
-            >
-              {isEditing ? 'Save' : 'Edit Notes'}
-            </button>
+            {isReadOnlyRef ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    spawnEntryToShelf(primary);
+                    setActiveModal('none');
+                  }}
+                  className="inline-flex items-center gap-1 bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-3 rounded-lg shadow text-sm transition-colors cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  Add to Shelf
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    copyEntryToLibrary(primary);
+                    setActiveModal('none');
+                  }}
+                  className="inline-flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-3 rounded-lg shadow text-sm transition-colors cursor-pointer"
+                >
+                  <BookmarkPlus className="w-4 h-4" />
+                  Save to Library
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={handleToggleEdit}
+                className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg shadow transition-colors cursor-pointer"
+              >
+                {isEditing ? 'Save' : 'Edit Notes'}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setActiveModal('none')}
@@ -87,27 +130,29 @@ export function NotesModal() {
           </div>
         </div>
 
-        {/* CR / Level Input */}
-        <div className="mb-3 flex items-center gap-2 flex-shrink-0">
-          <label
-            htmlFor="notes-challenge-input"
-            className="text-sm font-semibold text-gray-700"
-          >
-            CR / Level:
-          </label>
-          <input
-            id="notes-challenge-input"
-            type="text"
-            disabled={!isEditing}
-            value={challengeDraft}
-            onChange={(e) => setChallengeDraft(e.target.value)}
-            placeholder="e.g. 1/4, 5, -1"
-            className="flex-1 px-2.5 py-1.5 text-sm border border-gray-300 rounded-md bg-gray-50 disabled:text-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </div>
+        {/* CR / Level Input (only when editing or editable) */}
+        {!isReadOnlyRef && (
+          <div className="mb-3 flex items-center gap-2 flex-shrink-0">
+            <label
+              htmlFor="notes-challenge-input"
+              className="text-sm font-semibold text-gray-700"
+            >
+              CR / Level:
+            </label>
+            <input
+              id="notes-challenge-input"
+              type="text"
+              disabled={!isEditing}
+              value={challengeDraft}
+              onChange={(e) => setChallengeDraft(e.target.value)}
+              placeholder="e.g. 1/4, 5, -1"
+              className="flex-1 px-2.5 py-1.5 text-sm border border-gray-300 rounded-md bg-gray-50 disabled:text-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+        )}
 
         {/* Body */}
-        {isEditing ? (
+        {isEditing && !isReadOnlyRef ? (
           <div className="flex-1 flex flex-col gap-1.5 min-h-0">
             <label htmlFor="notes-textarea" className="text-xs font-medium text-gray-500">
               GM Notes (dice formulas like 2d6+4 or modifiers like +5 become clickable in view mode)

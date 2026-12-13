@@ -2,6 +2,7 @@
 
 import unittest
 
+from tools.converters.cli import PACK_FORMAT, SCHEMA_VERSION, wrap_pack
 from tools.converters.dnd5e import convert_dnd5e_monster
 from tools.converters.models import clean_html_to_text, parse_challenge
 from tools.converters.pf2e import convert_pf2e_monster
@@ -113,6 +114,15 @@ class ConverterTests(unittest.TestCase):
         self.assertEqual(out["challenge"], {"label": "-1", "numeric": -1.0})
         self.assertEqual(out["statBlock"]["strikes"][0]["bonus"], 8)
         self.assertEqual(out["statBlock"]["strikes"][0]["damage"], ["1d6 slashing"])
+
+    def test_wrap_pack_includes_version_and_metadata(self) -> None:
+        packed = wrap_pack("dnd_5e", "D&D 5e SRD", "dnd5e", [{"name": "Goblin"}])
+        self.assertEqual(packed["format"], PACK_FORMAT)
+        self.assertEqual(packed["schemaVersion"], SCHEMA_VERSION)
+        self.assertEqual(packed["packId"], "dnd_5e")
+        self.assertEqual(packed["count"], 1)
+        self.assertIn("generatedAt", packed)
+        self.assertEqual(len(packed["entries"]), 1)
 
 
 if __name__ == "__main__":

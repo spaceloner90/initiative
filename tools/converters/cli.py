@@ -4,16 +4,38 @@ from __future__ import annotations
 
 import argparse
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from .dnd5e import convert_dnd5e_file
 from .pf2e import convert_pf2e_directory
 
+PACK_FORMAT = "initiative-tracker-pack"
+SCHEMA_VERSION = 1
+
+
+def wrap_pack(
+    pack_id: str,
+    name: str,
+    system: str,
+    entries: list[dict[str, Any]],
+) -> dict[str, Any]:
+    return {
+        "format": PACK_FORMAT,
+        "schemaVersion": SCHEMA_VERSION,
+        "packId": pack_id,
+        "name": name,
+        "system": system,
+        "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "count": len(entries),
+        "entries": entries,
+    }
+
 
 def write_json(path: Path, payload: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    # Compact JSON (no unnecessary whitespace) keeps static GitHub Pages downloads fast
+    # Compact JSON keeps static GitHub Pages downloads fast
     path.write_text(
         json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
@@ -30,7 +52,7 @@ def build_all(
     if dnd5e_source and dnd5e_source.exists():
         entries = convert_dnd5e_file(dnd5e_source)
         out_file = out_dir / "dnd_5e.json"
-        write_json(out_file, entries)
+        write_json(out_file, wrap_pack("dnd_5e", "D&D 5e SRD", "dnd5e", entries))
         manifest_packs.append({
             "id": "dnd_5e",
             "name": "D&D 5e SRD",
@@ -44,11 +66,14 @@ def build_all(
     if pf2e_core_dir and pf2e_core_dir.is_dir():
         entries = convert_pf2e_directory(pf2e_core_dir)
         out_file = out_dir / "pf2e_core.json"
-        write_json(out_file, entries)
+        write_json(
+            out_file,
+            wrap_pack("pf2e_core", "PF2e Monster Core", "pf2e", entries),
+        )
         manifest_packs.append({
             "id": "pf2e_core",
             "name": "PF2e Monster Core",
-            "shortLabel": "PF2e",
+            "shortLabel": "PF2e Core",
             "system": "pf2e",
             "file": "pf2e_core.json",
             "count": len(entries),
@@ -56,7 +81,15 @@ def build_all(
         print(f"Built {out_file} ({len(entries)} entries, {out_file.stat().st_size:,} bytes)")
 
     manifest_path = out_dir / "index.json"
-    write_json(manifest_path, {"version": 1, "packs": manifest_packs})
+    write_json(
+        manifest_path,
+        {
+            "format": "initiative-tracker-manifest",
+            "schemaVersion": SCHEMA_VERSION,
+            "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "packs": manifest_packs,
+        },
+    )
     print(f"Wrote manifest {manifest_path} ({len(manifest_packs)} packs)")
     return manifest_packs
 

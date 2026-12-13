@@ -1,4 +1,8 @@
-import { normalizeEntryToCharacter, rawCompendiumListSchema } from '../domain/schemas';
+import {
+  extractRawCompendiumEntries,
+  normalizeEntryToCharacter,
+  SCHEMA_VERSION,
+} from '../domain/schemas';
 import type { CharacterData } from '../domain/types';
 import { isIndexedDbImageKey, loadImageBlob, saveImageBlob } from './imageStore';
 
@@ -12,7 +16,7 @@ function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 export async function exportCompendiumToJson(characters: CharacterData[]): Promise<string> {
-  const portable = await Promise.all(
+  const entries = await Promise.all(
     characters.map(async (char) => {
       let bgImageKey = char.bgImageKey;
       if (isIndexedDbImageKey(bgImageKey)) {
@@ -37,7 +41,15 @@ export async function exportCompendiumToJson(characters: CharacterData[]): Promi
     }),
   );
 
-  return JSON.stringify(portable, null, 2);
+  const envelope = {
+    format: 'initiative-tracker-library',
+    schemaVersion: SCHEMA_VERSION,
+    exportedAt: new Date().toISOString(),
+    count: entries.length,
+    entries,
+  };
+
+  return JSON.stringify(envelope, null, 2);
 }
 
 export async function importCompendiumFromJson(jsonText: string): Promise<CharacterData[]> {
@@ -45,7 +57,7 @@ export async function importCompendiumFromJson(jsonText: string): Promise<Charac
   if (!trimmed) return [];
 
   const parsedUnknown: unknown = JSON.parse(trimmed);
-  const validated = rawCompendiumListSchema.parse(parsedUnknown);
+  const validated = extractRawCompendiumEntries(parsedUnknown);
 
   const characters: CharacterData[] = [];
   for (const raw of validated) {

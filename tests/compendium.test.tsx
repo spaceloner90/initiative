@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/storage/db', () => ({
@@ -21,14 +21,71 @@ vi.mock('../src/storage/imageStore', () => ({
 
 import { CompendiumDrawer } from '../src/components/compendium/CompendiumDrawer';
 import { CompendiumDataModal } from '../src/components/modals/CompendiumDataModal';
+import { NotesModal } from '../src/components/modals/NotesModal';
 import { useTrackerStore } from '../src/state/useTrackerStore';
+import { putCharacter, putCharactersBulk } from '../src/storage/db';
+import { exportCompendiumToJson } from '../src/storage/importExport';
 
-describe('CompendiumDrawer & JSON Import/Export', () => {
+const MOCK_DND_PACK = {
+  format: 'initiative-tracker-pack',
+  schemaVersion: 1,
+  packId: 'dnd_5e',
+  name: 'D&D 5e SRD',
+  system: 'dnd5e',
+  count: 2,
+  entries: [
+    {
+      id: 'dnd5e:aboleth',
+      system: 'dnd5e',
+      name: 'Aboleth',
+      hp: 135,
+      ac: 17,
+      initiativeBonus: -1,
+      challenge: { label: '10', numeric: 10 },
+    },
+    {
+      id: 'dnd5e:acolyte',
+      system: 'dnd5e',
+      name: 'Acolyte',
+      hp: 9,
+      ac: 10,
+      initiativeBonus: 0,
+      challenge: { label: '1/4', numeric: 0.25 },
+    },
+  ],
+};
+
+const MOCK_PF2E_PACK = {
+  format: 'initiative-tracker-pack',
+  schemaVersion: 1,
+  packId: 'pf2e_core',
+  name: 'PF2e Monster Core',
+  system: 'pf2e',
+  count: 1,
+  entries: [
+    {
+      id: 'pf2e:adamantine-dragon',
+      system: 'pf2e',
+      name: 'Adamantine Dragon',
+      hp: 220,
+      ac: 33,
+      initiativeBonus: 23,
+      challenge: { label: '14', numeric: 14 },
+      notes: 'Ancient earth dragon.',
+    },
+  ],
+};
+
+describe('Tabbed CompendiumDrawer, Reference Packs & Versioned JSON', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     await useTrackerStore.getState().resetAllData();
+    vi.clearAllMocks();
+
     useTrackerStore.setState({
       isCompendiumOpen: true,
+      referencePacks: {},
+      loadingPackIds: {},
       availablePacks: [
         {
           id: 'dnd_5e',
@@ -38,64 +95,140 @@ describe('CompendiumDrawer & JSON Import/Export', () => {
           file: 'dnd_5e.json',
           count: 2,
         },
+        {
+          id: 'pf2e_core',
+          name: 'PF2e Monster Core',
+          shortLabel: 'PF2e Core',
+          system: 'pf2e',
+          file: 'pf2e_core.json',
+          count: 1,
+        },
       ],
     });
-  });
 
-  it('loads a compendium pack and filters by search text and fractional CR', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => [
-          {
-            id: 'dnd5e:aboleth',
-            system: 'dnd5e',
-            name: 'Aboleth',
-            hp: 135,
-            ac: 17,
-            initiativeBonus: -1,
-            challenge: { label: '10', numeric: 10 },
-          },
-          {
-            id: 'dnd5e:acolyte',
-            system: 'dnd5e',
-            name: 'Acolyte',
-            hp: 9,
-            ac: 10,
-            initiativeBonus: 0,
-            challenge: { label: '1/4', numeric: 0.25 },
-          },
-        ],
+      vi.fn().mockImplementation(async (url: string) => {
+        if (url.endsWith('dnd_5e.json')) {
+          return { ok: true, json: async () => MOCK_DND_PACK };
+        }
+        if (url.endsWith('pf2e_core.json')) {
+          return { ok: true, json: async () => MOCK_PF2E_PACK };
+        }
+        return { ok: false, status: 404 };
       }),
     );
-
-    render(<CompendiumDrawer />);
-
-    fireEvent.click(screen.getByRole('button', { name: /D&D 5e \(2\)/ }));
-
-    await waitFor(() => {
-      expect(useTrackerStore.getState().compendiumOrder).toHaveLength(3);
-    });
-
-    // Filter by min CR = 5 -> only Aboleth (CR 10) matches
-    const minCr = screen.getByLabelText('Min CR or Level');
-    fireEvent.change(minCr, { target: { value: '5' } });
-    expect(screen.getByText('Compendium (1 / 3)')).toBeInTheDocument();
-
-    // Filter by max CR = 1/2 -> Goblin (1/4) and Acolyte (1/4) match
-    fireEvent.change(minCr, { target: { value: '' } });
-    const maxCr = screen.getByLabelText('Max CR or Level');
-    fireEvent.change(maxCr, { target: { value: '1/2' } });
-    expect(screen.getByText('Compendium (2 / 3)')).toBeInTheDocument();
-
-    // Search "Aco" -> only Acolyte matches
-    const search = screen.getByLabelText('Search compendium');
-    fireEvent.change(search, { target: { value: 'Aco' } });
-    expect(screen.getByText('Compendium (1 / 3)')).toBeInTheDocument();
   });
 
-  it('validates JSON import in CompendiumDataModal and rejects malformed input', async () => {
+  it('browses a reference pack read-only without mutating My Library or writing to IndexedDB', async () => {
+    render(<CompendiumDrawer />);
+
+    expect(useTrackerStore.getState().compendiumOrder).toHaveLength(1);
+
+    // Click the D&D 5e tab
+    fireEvent.click(screen.getByRole('tab', { name: /D&D 5e \(2\)/ }));
+
+    await waitFor(() => {
+      expect(useTrackerStore.getState().referencePacks.dnd_5e).toHaveLength(2);
+    });
+
+    // My Library and IndexedDB remain untouched!
+    expect(useTrackerStore.getState().compendiumOrder).toHaveLength(1);
+    expect(putCharactersBulk).not.toHaveBeenCalled();
+    expect(screen.getByText('Read-only pack')).toBeInTheDocument();
+    expect(screen.getByText('D&D 5e SRD (2)')).toBeInTheDocument();
+
+    // Filter by min CR = 5 -> only Aboleth (CR 10) matches
+    fireEvent.change(screen.getByLabelText('Min CR or Level'), {
+      target: { value: '5' },
+    });
+    expect(screen.getByText('D&D 5e SRD (1 / 2)')).toBeInTheDocument();
+  });
+
+  it('searches across All Sources (My Library + all Reference Packs) on demand', async () => {
+    render(<CompendiumDrawer />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'All Sources' }));
+
+    await waitFor(() => {
+      // 1 Goblin in My Library + 2 in D&D 5e + 1 in PF2e = 4 total
+      expect(screen.getByText('All Sources (4)')).toBeInTheDocument();
+    });
+
+    // Search "Dragon" across all sources -> finds PF2e Adamantine Dragon
+    fireEvent.change(screen.getByLabelText('Search compendium'), {
+      target: { value: 'Dragon' },
+    });
+    expect(screen.getByText('All Sources (1 / 4)')).toBeInTheDocument();
+
+    // Search "Goblin" -> finds Goblin in My Library
+    fireEvent.change(screen.getByLabelText('Search compendium'), {
+      target: { value: 'Goblin' },
+    });
+    expect(screen.getByText('All Sources (1 / 4)')).toBeInTheDocument();
+  });
+
+  it('supports saving one reference entry or importing an entire pack to My Library', async () => {
+    render(<CompendiumDrawer />);
+
+    fireEvent.click(screen.getByRole('tab', { name: /D&D 5e \(2\)/ }));
+    await waitFor(() => {
+      expect(useTrackerStore.getState().referencePacks.dnd_5e).toHaveLength(2);
+    });
+
+    // Save single entry directly via store/action
+    const aboleth = useTrackerStore.getState().referencePacks.dnd_5e[0];
+    act(() => {
+      useTrackerStore.getState().copyEntryToLibrary(aboleth);
+    });
+    expect(useTrackerStore.getState().compendiumOrder).toHaveLength(2);
+    expect(putCharacter).toHaveBeenCalledTimes(1);
+
+    // Import All to My Library button
+    fireEvent.click(screen.getByRole('button', { name: /Import All to My Library/ }));
+    await waitFor(() => {
+      expect(useTrackerStore.getState().compendiumOrder).toHaveLength(4);
+    });
+  });
+
+  it('opens read-only reference preview in NotesModal with Add to Shelf & Save to Library', async () => {
+    render(
+      <>
+        <CompendiumDrawer />
+        <NotesModal />
+      </>,
+    );
+
+    await act(async () => {
+      await useTrackerStore.getState().ensureReferencePackLoaded('pf2e_core');
+      const dragon = useTrackerStore.getState().referencePacks.pf2e_core[0];
+      useTrackerStore.getState().openReferencePreview(dragon, 'PF2e Core');
+    });
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Notes for Adamantine Dragon',
+    });
+    expect(within(dialog).getByText('PF2e Core')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Edit Notes' })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /Add to Shelf/ })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /Save to Library/ })).toBeInTheDocument();
+
+    // Clicking Add to Shelf spawns it on the shelf and closes modal
+    fireEvent.click(within(dialog).getByRole('button', { name: /Add to Shelf/ }));
+    expect(useTrackerStore.getState().activeModal).toBe('none');
+    expect(useTrackerStore.getState().shelfOrder).toHaveLength(6);
+  });
+
+  it('exports My Library with versioned envelope and validates JSON import', async () => {
+    const libraryChars = useTrackerStore
+      .getState()
+      .compendiumOrder.map((id) => useTrackerStore.getState().characters[id]);
+    const exported = JSON.parse(await exportCompendiumToJson(libraryChars));
+    expect(exported.format).toBe('initiative-tracker-library');
+    expect(exported.schemaVersion).toBe(1);
+    expect(exported.count).toBe(1);
+    expect(Array.isArray(exported.entries)).toBe(true);
+
     useTrackerStore.getState().setActiveModal('compendiumData');
     render(<CompendiumDataModal />);
 
@@ -104,15 +237,19 @@ describe('CompendiumDrawer & JSON Import/Export', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
 
     await waitFor(() => {
-      expect(screen.getByText(/Expected property name|Unexpected token|JSON/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Expected property name|Unexpected token|JSON/i),
+      ).toBeInTheDocument();
     });
 
-    // Now supply valid JSON array
+    // Valid versioned envelope import
     fireEvent.change(textarea, {
       target: {
-        value: JSON.stringify([
-          { name: 'Custom Ogre', hp: 59, totalHp: 59, challenge: '2' },
-        ]),
+        value: JSON.stringify({
+          format: 'initiative-tracker-library',
+          schemaVersion: 1,
+          entries: [{ name: 'Custom Ogre', hp: 59, totalHp: 59, challenge: '2' }],
+        }),
       },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));

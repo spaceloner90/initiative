@@ -143,8 +143,16 @@ export interface CompendiumPackMeta {
 }
 
 export interface CompendiumManifest {
-  version: number;
+  format?: string;
+  schemaVersion?: number;
+  version?: number;
+  generatedAt?: string;
   packs: CompendiumPackMeta[];
+}
+
+export interface ReferencePackData {
+  meta: CompendiumPackMeta;
+  entries: CharacterData[];
 }
 
 export interface LogRollEntry {

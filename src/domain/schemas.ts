@@ -144,10 +144,39 @@ export const rawCompendiumEntrySchema = z.object({
   notes: z.string().default(''),
 });
 
+export const SCHEMA_VERSION = 1;
+
 export const rawCompendiumListSchema = z.array(rawCompendiumEntrySchema);
 
+export const versionedPackEnvelopeSchema = z.object({
+  format: z.string().optional(),
+  schemaVersion: z.number().optional(),
+  packId: z.string().optional(),
+  name: z.string().optional(),
+  system: z.enum(['dnd5e', 'pf2e', 'custom']).optional(),
+  generatedAt: z.string().optional(),
+  exportedAt: z.string().optional(),
+  count: z.number().optional(),
+  entries: rawCompendiumListSchema,
+});
+
+export const compendiumPayloadSchema = z.union([
+  versionedPackEnvelopeSchema,
+  rawCompendiumListSchema,
+]);
+
+export function extractRawCompendiumEntries(
+  payload: unknown,
+): Array<z.infer<typeof rawCompendiumEntrySchema>> {
+  const parsed = compendiumPayloadSchema.parse(payload);
+  return Array.isArray(parsed) ? parsed : parsed.entries;
+}
+
 export const compendiumManifestSchema = z.object({
-  version: z.number(),
+  format: z.string().optional(),
+  schemaVersion: z.number().optional(),
+  version: z.number().optional(),
+  generatedAt: z.string().optional(),
   packs: z.array(
     z.object({
       id: z.string(),

@@ -15,6 +15,7 @@ import { ContextMenu } from './components/modals/ContextMenu';
 import { NotesModal } from './components/modals/NotesModal';
 import { StatusModal } from './components/modals/StatusModal';
 import { InitiativeShelf } from './components/shelf/InitiativeShelf';
+import type { CharacterData } from './domain/types';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useTrackerStore } from './state/useTrackerStore';
 
@@ -24,11 +25,12 @@ export default function App() {
   const initialize = useTrackerStore((s) => s.initialize);
   const isCompendiumOpen = useTrackerStore((s) => s.isCompendiumOpen);
   const isLogOpen = useTrackerStore((s) => s.isLogOpen);
-  const isLoadingPack = useTrackerStore((s) => s.isLoadingPack);
   const activeModal = useTrackerStore((s) => s.activeModal);
   const setActiveModal = useTrackerStore((s) => s.setActiveModal);
   const zoom = useTrackerStore((s) => s.zoom);
   const reorderShelf = useTrackerStore((s) => s.reorderShelf);
+  const spawnEntryToShelf = useTrackerStore((s) => s.spawnEntryToShelf);
+  const copyEntryToLibrary = useTrackerStore((s) => s.copyEntryToLibrary);
   const copyCompendiumToShelf = useTrackerStore((s) => s.copyCompendiumToShelf);
   const moveShelfToCompendium = useTrackerStore((s) => s.moveShelfToCompendium);
   const addLog = useTrackerStore((s) => s.addLog);
@@ -60,7 +62,6 @@ export default function App() {
 
   useKeyboardShortcuts(triggerD20);
 
-  // Activation distance avoids accidental drags when clicking cards or editing fields
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 8 },
@@ -72,16 +73,48 @@ export default function App() {
     if (!over) return;
 
     const activeData = active.data.current as
-      | { type: 'shelf-character' | 'compendium-character' | 'turn-marker'; characterId?: string }
+      | {
+          type:
+            | 'shelf-character'
+            | 'compendium-character'
+            | 'reference-character'
+            | 'turn-marker';
+          characterId?: string;
+          entry?: CharacterData;
+        }
       | undefined;
 
     if (!activeData) return;
 
     const overId = String(over.id);
 
-    // Dragging from Compendium onto Shelf -> COPY into shelf
+    // Dragging from a Read-Only Reference Pack -> drop on My Library tab to save, or on Shelf to spawn
+    if (activeData.type === 'reference-character' && activeData.entry) {
+      if (overId === 'my-library-tab-dropzone') {
+        copyEntryToLibrary(activeData.entry);
+        return;
+      }
+      if (
+        overId === 'compendium-dropzone' ||
+        overId.startsWith('comp-') ||
+        overId.startsWith('ref-drag-')
+      ) {
+        return;
+      }
+      spawnEntryToShelf(
+        activeData.entry,
+        overId === 'shelf-dropzone' ? undefined : overId,
+      );
+      return;
+    }
+
+    // Dragging from My Library onto Shelf -> COPY into shelf
     if (activeData.type === 'compendium-character' && activeData.characterId) {
-      if (overId === 'compendium-dropzone' || overId.startsWith('comp-')) {
+      if (
+        overId === 'compendium-dropzone' ||
+        overId.startsWith('comp-') ||
+        overId.startsWith('ref-drag-')
+      ) {
         return;
       }
       copyCompendiumToShelf(
@@ -91,11 +124,13 @@ export default function App() {
       return;
     }
 
-    // Dragging from Shelf onto Compendium -> MOVE into compendium (never the turn marker)
+    // Dragging from Shelf onto Compendium -> MOVE into My Library (never turn marker)
     if (
       activeData.type === 'shelf-character' &&
       activeData.characterId &&
-      (overId === 'compendium-dropzone' || overId.startsWith('comp-'))
+      (overId === 'compendium-dropzone' ||
+        overId.startsWith('comp-') ||
+        overId.startsWith('ref-drag-'))
     ) {
       moveShelfToCompendium(activeData.characterId);
       return;
@@ -123,7 +158,7 @@ export default function App() {
         {/* Main Scrollable Stage */}
         <main
           className={`absolute inset-0 overflow-y-auto transition-[padding-right,bottom] duration-300 ease-in-out ${
-            isCompendiumOpen ? 'pr-[320px]' : 'pr-0'
+            isCompendiumOpen ? 'pr-[340px]' : 'pr-0'
           } ${isLogOpen ? 'bottom-[240px]' : 'bottom-0'}`}
         >
           <div
@@ -149,11 +184,11 @@ export default function App() {
         <CompendiumDataModal />
         <ContextMenu />
 
-        {/* Lazy-loaded 3D d20 Modal (roll or pack-loading spinner) */}
-        {(activeModal === 'dice3d' || isLoadingPack) && (
+        {/* Lazy-loaded 3D d20 Modal */}
+        {activeModal === 'dice3d' && (
           <Suspense fallback={null}>
             <Dice3DModal
-              mode={isLoadingPack ? 'loading' : 'roll'}
+              mode="roll"
               onRollComplete={handleD20Complete}
               onClose={handleCloseDiceModal}
             />

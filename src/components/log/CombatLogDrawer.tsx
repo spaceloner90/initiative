@@ -121,7 +121,7 @@ export function CombatLogDrawer({ onTriggerD20 }: { onTriggerD20: () => void }) 
       aria-label="Combat Log"
       className={`fixed left-0 z-30 flex flex-col items-center transition-[bottom,right] duration-300 ease-in-out ${
         isLogOpen ? 'bottom-0' : '-bottom-[200px]'
-      } ${isCompendiumOpen ? 'right-[320px]' : 'right-0'}`}
+      } ${isCompendiumOpen ? 'right-[340px]' : 'right-0'}`}
     >
       {/* Handle */}
       <button

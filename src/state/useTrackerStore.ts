@@ -4,9 +4,9 @@ import { parseChallengeOrDefault } from '../domain/challenge';
 import { getNextDuplicateInfo } from '../domain/naming';
 import {
   compendiumManifestSchema,
+  extractRawCompendiumEntries,
   nextPaletteColor,
   normalizeEntryToCharacter,
-  rawCompendiumListSchema,
 } from '../domain/schemas';
 import type {
   CharacterData,
@@ -33,6 +33,8 @@ import { importCompendiumFromJson } from '../storage/importExport';
 import { createDefaultScene } from './defaultScene';
 
 export type ActiveModal = 'none' | 'status' | 'notes' | 'compendiumData' | 'dice3d';
+export type CompendiumSearchScope = 'tab' | 'all';
+export type CompendiumSort = 'name' | 'cr-asc' | 'cr-desc';
 
 const MAX_LOG_ENTRIES = 100;
 const MIN_ZOOM = 0.5;
@@ -58,6 +60,7 @@ function makeLogEntry(
 }
 
 let metaSaveTimer: ReturnType<typeof setTimeout> | null = null;
+const inFlightPackFetches = new Map<string, Promise<void>>();
 
 function scheduleMetaPersist(getState: () => TrackerState): void {
   if (metaSaveTimer) clearTimeout(metaSaveTimer);
@@ -77,11 +80,10 @@ function scheduleMetaPersist(getState: () => TrackerState): void {
 
 export interface TrackerState {
   isReady: boolean;
-  isLoadingPack: boolean;
 
   characters: Record<string, CharacterData>;
   shelfOrder: string[];
-  compendiumOrder: string[];
+  compendiumOrder: string[]; // "My Library" editable working deck
   turnNumber: number;
 
   selectedIds: string[];
@@ -92,10 +94,17 @@ export interface TrackerState {
   isLogOpen: boolean;
   zoom: number;
 
+  // Compendium & Reference Packs (read-only, in-memory)
+  activeCompendiumTab: string; // 'library' or a pack.id
   compendiumSearch: string;
+  compendiumSearchScope: CompendiumSearchScope;
+  compendiumSort: CompendiumSort;
   minChallenge: string;
   maxChallenge: string;
   availablePacks: CompendiumPackMeta[];
+  referencePacks: Record<string, CharacterData[]>;
+  loadingPackIds: Record<string, boolean>;
+  previewReference: { entry: CharacterData; packName: string } | null;
 
   logs: LogEntry[];
 
@@ -120,6 +129,7 @@ export interface TrackerState {
   setTurnNumber: (turn: number) => void;
   rollInitiatives: () => void;
   reorderShelf: (activeId: string, overId: string) => void;
+  spawnEntryToShelf: (source: CharacterData, insertBeforeId?: string) => CharacterData;
   copyCompendiumToShelf: (compendiumCharId: string, insertBeforeId?: string) => void;
   moveShelfToCompendium: (shelfCharId: string) => void;
 
@@ -132,11 +142,18 @@ export interface TrackerState {
   applyImageUrlToSelected: (url: string) => void;
   applyImageFileToSelected: (file: File) => Promise<void>;
 
-  // Compendium
+  // Compendium & Reference Packs
+  setActiveCompendiumTab: (tabId: string) => void;
   setCompendiumSearch: (val: string) => void;
+  setCompendiumSearchScope: (scope: CompendiumSearchScope) => void;
+  setCompendiumSort: (sort: CompendiumSort) => void;
   setMinChallenge: (val: string) => void;
   setMaxChallenge: (val: string) => void;
-  loadCompendiumPack: (pack: CompendiumPackMeta) => Promise<void>;
+  ensureReferencePackLoaded: (packId: string) => Promise<void>;
+  loadAllReferencePacks: () => Promise<void>;
+  copyEntryToLibrary: (source: CharacterData) => CharacterData;
+  importReferencePackToLibrary: (packId: string) => Promise<number>;
+  openReferencePreview: (entry: CharacterData, packName: string) => void;
   replaceCompendiumFromJson: (jsonText: string) => Promise<number>;
 
   // Dice & Log
@@ -156,7 +173,6 @@ export interface TrackerState {
 
 export const useTrackerStore = create<TrackerState>((set, get) => ({
   isReady: false,
-  isLoadingPack: false,
 
   characters: {},
   shelfOrder: [TURN_MARKER_ID],
@@ -171,10 +187,16 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
   isLogOpen: false,
   zoom: 1,
 
+  activeCompendiumTab: 'library',
   compendiumSearch: '',
+  compendiumSearchScope: 'tab',
+  compendiumSort: 'name',
   minChallenge: '',
   maxChallenge: '',
   availablePacks: [],
+  referencePacks: {},
+  loadingPackIds: {},
+  previewReference: null,
 
   logs: [],
 
@@ -183,7 +205,6 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
 
   initialize: async () => {
     try {
-      // Load compendium manifest in parallel with IndexedDB state
       const base = import.meta.env.BASE_URL ?? '/';
       const manifestPromise = fetch(`${base}compendiums/index.json`)
         .then((res) => (res.ok ? res.json() : null))
@@ -224,7 +245,6 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
         return;
       }
 
-      // First run: populate clean default demo encounter
       const defaults = createDefaultScene();
       const welcomeLog = makeLogEntry({
         kind: 'system',
@@ -275,6 +295,12 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
       selectedZone: null,
       isHpHidden: false,
       zoom: 1,
+      activeCompendiumTab: 'library',
+      compendiumSearch: '',
+      compendiumSearchScope: 'tab',
+      minChallenge: '',
+      maxChallenge: '',
+      previewReference: null,
       logs: [welcomeLog],
       activeModal: 'none',
       contextMenu: null,
@@ -300,7 +326,6 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
         };
       }
 
-      // Single click toggles off if it was the only selected card
       if (state.selectedIds.length === 1 && state.selectedIds[0] === id) {
         return { selectedIds: [], selectedZone: null };
       }
@@ -418,7 +443,6 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
       delete nextChars[id];
     }
 
-    // Only delete IndexedDB image blobs no longer referenced by any remaining character
     const stillUsedImages = new Set(
       Object.values(nextChars)
         .map((c) => c.bgImageKey)
@@ -569,11 +593,8 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
     scheduleMetaPersist(get);
   },
 
-  copyCompendiumToShelf: (compendiumCharId, insertBeforeId) => {
+  spawnEntryToShelf: (source, insertBeforeId) => {
     const state = get();
-    const source = state.characters[compendiumCharId];
-    if (!source) return;
-
     const existingShelfItems = state.shelfOrder
       .filter((id) => id !== TURN_MARKER_ID && state.characters[id])
       .map((id) => ({ id, name: state.characters[id].name }));
@@ -616,6 +637,13 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
     }));
     void putCharacter(copy);
     scheduleMetaPersist(get);
+    return copy;
+  },
+
+  copyCompendiumToShelf: (compendiumCharId, insertBeforeId) => {
+    const source = get().characters[compendiumCharId];
+    if (!source) return;
+    get().spawnEntryToShelf(source, insertBeforeId);
   },
 
   moveShelfToCompendium: (shelfCharId) => {
@@ -766,47 +794,134 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
     await putCharactersBulk(dirty);
   },
 
+  setActiveCompendiumTab: (tabId) => {
+    set({ activeCompendiumTab: tabId });
+    if (tabId !== 'library') {
+      void get().ensureReferencePackLoaded(tabId);
+    }
+  },
+
   setCompendiumSearch: (val) => set({ compendiumSearch: val }),
+
+  setCompendiumSearchScope: (scope) => {
+    set({ compendiumSearchScope: scope });
+    if (scope === 'all') {
+      void get().loadAllReferencePacks();
+    }
+  },
+
+  setCompendiumSort: (sort) => set({ compendiumSort: sort }),
   setMinChallenge: (val) => set({ minChallenge: val }),
   setMaxChallenge: (val) => set({ maxChallenge: val }),
 
-  loadCompendiumPack: async (pack) => {
-    set({ isLoadingPack: true });
-    try {
-      const base = import.meta.env.BASE_URL ?? '/';
-      const res = await fetch(`${base}compendiums/${pack.file}`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json: unknown = await res.json();
-      const validated = rawCompendiumListSchema.parse(json);
-      const imported = validated.map((entry) => normalizeEntryToCharacter(entry));
+  ensureReferencePackLoaded: async (packId) => {
+    if (get().referencePacks[packId]) return;
+    const existingFetch = inFlightPackFetches.get(packId);
+    if (existingFetch) return existingFetch;
 
-      const nextChars = { ...get().characters };
-      const newIds: string[] = [];
-      for (const char of imported) {
-        nextChars[char.id] = char;
-        newIds.push(char.id);
-      }
+    const pack = get().availablePacks.find((p) => p.id === packId);
+    if (!pack) return;
 
+    const promise = (async () => {
       set((s) => ({
-        characters: nextChars,
-        compendiumOrder: [...s.compendiumOrder, ...newIds],
+        loadingPackIds: { ...s.loadingPackIds, [packId]: true },
       }));
+      try {
+        const base = import.meta.env.BASE_URL ?? '/';
+        const res = await fetch(`${base}compendiums/${pack.file}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const payload: unknown = await res.json();
+        const rawEntries = extractRawCompendiumEntries(payload);
+        const normalized = rawEntries.map((raw, idx) =>
+          normalizeEntryToCharacter(raw, `ref:${packId}:${raw.id ?? idx}`),
+        );
 
-      await putCharactersBulk(imported);
-      get().addLog({
-        kind: 'system',
-        message: `Loaded ${imported.length} entries from ${pack.name}.`,
-      });
-      scheduleMetaPersist(get);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Unknown error';
-      get().addLog({
-        kind: 'error',
-        message: `Failed to load ${pack.name}: ${message}`,
-      });
-    } finally {
-      set({ isLoadingPack: false });
+        set((s) => ({
+          referencePacks: { ...s.referencePacks, [packId]: normalized },
+        }));
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Unknown error';
+        get().addLog({
+          kind: 'error',
+          message: `Failed to load reference pack ${pack.name}: ${message}`,
+        });
+      } finally {
+        inFlightPackFetches.delete(packId);
+        set((s) => {
+          const nextLoading = { ...s.loadingPackIds };
+          delete nextLoading[packId];
+          return { loadingPackIds: nextLoading };
+        });
+      }
+    })();
+
+    inFlightPackFetches.set(packId, promise);
+    return promise;
+  },
+
+  loadAllReferencePacks: async () => {
+    const packs = get().availablePacks;
+    await Promise.all(
+      packs.map((pack) => get().ensureReferencePackLoaded(pack.id)),
+    );
+  },
+
+  copyEntryToLibrary: (source) => {
+    const copy: CharacterData = {
+      ...source,
+      id: `char-${crypto.randomUUID()}`,
+      statuses: [...source.statuses],
+    };
+
+    set((s) => ({
+      characters: { ...s.characters, [copy.id]: copy },
+      compendiumOrder: [copy.id, ...s.compendiumOrder],
+    }));
+    void putCharacter(copy);
+    get().addLog({
+      kind: 'system',
+      message: `Saved "${copy.name || 'Unnamed'}" to My Library.`,
+    });
+    scheduleMetaPersist(get);
+    return copy;
+  },
+
+  importReferencePackToLibrary: async (packId) => {
+    await get().ensureReferencePackLoaded(packId);
+    const entries = get().referencePacks[packId];
+    const packMeta = get().availablePacks.find((p) => p.id === packId);
+    if (!entries || entries.length === 0) return 0;
+
+    const copies: CharacterData[] = entries.map((entry) => ({
+      ...entry,
+      id: `char-${crypto.randomUUID()}`,
+      statuses: [...entry.statuses],
+    }));
+
+    const nextChars = { ...get().characters };
+    for (const copy of copies) {
+      nextChars[copy.id] = copy;
     }
+
+    set((s) => ({
+      characters: nextChars,
+      compendiumOrder: [...s.compendiumOrder, ...copies.map((c) => c.id)],
+    }));
+
+    await putCharactersBulk(copies);
+    get().addLog({
+      kind: 'system',
+      message: `Imported ${copies.length} entries from ${packMeta?.name ?? packId} into My Library.`,
+    });
+    scheduleMetaPersist(get);
+    return copies.length;
+  },
+
+  openReferencePreview: (entry, packName) => {
+    set({
+      previewReference: { entry, packName },
+      activeModal: 'notes',
+    });
   },
 
   replaceCompendiumFromJson: async (jsonText) => {
@@ -910,7 +1025,12 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
     }
   },
 
-  setActiveModal: (modal) => set({ activeModal: modal }),
+  setActiveModal: (modal) =>
+    set((s) => ({
+      activeModal: modal,
+      previewReference: modal === 'notes' ? s.previewReference : null,
+    })),
+
   setContextMenu: (pos) => set({ contextMenu: pos }),
 
   zoomIn: () => {
