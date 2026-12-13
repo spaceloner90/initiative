@@ -129,9 +129,9 @@ export interface TrackerState {
   setTurnNumber: (turn: number) => void;
   rollInitiatives: () => void;
   reorderShelf: (activeId: string, overId: string) => void;
-  spawnEntryToShelf: (source: CharacterData, insertBeforeId?: string) => CharacterData;
-  copyCompendiumToShelf: (compendiumCharId: string, insertBeforeId?: string) => void;
-  moveShelfToCompendium: (shelfCharId: string) => void;
+  spawnEntryToShelf: (source: CharacterData) => CharacterData;
+  copyCompendiumToShelf: (compendiumCharId: string) => void;
+  saveSelectedShelfToLibrary: () => void;
 
   // Character mutations
   updateCharacterFields: (id: string, patch: Partial<CharacterData>) => void;
@@ -593,7 +593,7 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
     scheduleMetaPersist(get);
   },
 
-  spawnEntryToShelf: (source, insertBeforeId) => {
+  spawnEntryToShelf: (source) => {
     const state = get();
     const existingShelfItems = state.shelfOrder
       .filter((id) => id !== TURN_MARKER_ID && state.characters[id])
@@ -609,45 +609,56 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
       bgColor: nextPaletteColor(),
     };
 
-    const nextShelfOrder = [...state.shelfOrder];
-    if (insertBeforeId) {
-      const targetIdx = nextShelfOrder.indexOf(insertBeforeId);
-      if (targetIdx >= 0) {
-        nextShelfOrder.splice(targetIdx, 0, copy.id);
-      } else {
-        nextShelfOrder.push(copy.id);
-      }
-    } else {
-      nextShelfOrder.push(copy.id);
-    }
-
     set((s) => ({
       characters: { ...s.characters, [copy.id]: copy },
-      shelfOrder: nextShelfOrder,
+      shelfOrder: [...s.shelfOrder, copy.id],
     }));
     void putCharacter(copy);
     scheduleMetaPersist(get);
     return copy;
   },
 
-  copyCompendiumToShelf: (compendiumCharId, insertBeforeId) => {
+  copyCompendiumToShelf: (compendiumCharId) => {
     const source = get().characters[compendiumCharId];
     if (!source) return;
-    get().spawnEntryToShelf(source, insertBeforeId);
+    get().spawnEntryToShelf(source);
   },
 
-  moveShelfToCompendium: (shelfCharId) => {
-    if (shelfCharId === TURN_MARKER_ID) return;
+  saveSelectedShelfToLibrary: () => {
     const state = get();
-    if (!state.characters[shelfCharId]) return;
+    if (state.selectedZone !== 'shelf' || state.selectedIds.length === 0) return;
+
+    const copies: CharacterData[] = [];
+    const nextChars = { ...state.characters };
+
+    for (const id of state.selectedIds) {
+      if (id === TURN_MARKER_ID) continue;
+      const source = state.characters[id];
+      if (!source) continue;
+      const copy: CharacterData = {
+        ...source,
+        id: `char-${crypto.randomUUID()}`,
+        initiative: 0,
+        statuses: [],
+      };
+      nextChars[copy.id] = copy;
+      copies.push(copy);
+    }
+
+    if (copies.length === 0) return;
 
     set((s) => ({
-      shelfOrder: s.shelfOrder.filter((id) => id !== shelfCharId),
-      compendiumOrder: s.compendiumOrder.includes(shelfCharId)
-        ? s.compendiumOrder
-        : [shelfCharId, ...s.compendiumOrder],
-      selectedIds: s.selectedIds.filter((id) => id !== shelfCharId),
+      characters: nextChars,
+      compendiumOrder: [...copies.map((c) => c.id), ...s.compendiumOrder],
     }));
+    void putCharactersBulk(copies);
+    get().addLog({
+      kind: 'system',
+      message:
+        copies.length === 1
+          ? `Saved "${copies[0].name || 'Unnamed'}" to My Library.`
+          : `Saved ${copies.length} characters to My Library.`,
+    });
     scheduleMetaPersist(get);
   },
 

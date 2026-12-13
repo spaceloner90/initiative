@@ -3,6 +3,7 @@ import { useTrackerStore } from '../../state/useTrackerStore';
 
 export function ActionToolbar() {
   const selectedIds = useTrackerStore((s) => s.selectedIds);
+  const selectedZone = useTrackerStore((s) => s.selectedZone);
   const isHpHidden = useTrackerStore((s) => s.isHpHidden);
   const rollInitiatives = useTrackerStore((s) => s.rollInitiatives);
   const nextTurn = useTrackerStore((s) => s.nextTurn);
@@ -12,12 +13,16 @@ export function ActionToolbar() {
   );
   const removeSelected = useTrackerStore((s) => s.removeSelected);
   const duplicateSelected = useTrackerStore((s) => s.duplicateSelected);
+  const saveSelectedShelfToLibrary = useTrackerStore(
+    (s) => s.saveSelectedShelfToLibrary,
+  );
   const clearStatusesOnSelected = useTrackerStore((s) => s.clearStatusesOnSelected);
   const setActiveModal = useTrackerStore((s) => s.setActiveModal);
   const toggleHpHidden = useTrackerStore((s) => s.toggleHpHidden);
   const resetAllData = useTrackerStore((s) => s.resetAllData);
 
   const hasSelection = selectedIds.length > 0;
+  const hasShelfSelection = hasSelection && selectedZone === 'shelf';
 
   return (
     <div className="mt-8 text-center space-y-4">
@@ -119,6 +124,18 @@ export function ActionToolbar() {
           }`}
         >
           Notes (N)
+        </button>
+        <button
+          type="button"
+          disabled={!hasShelfSelection}
+          onClick={saveSelectedShelfToLibrary}
+          className={`font-bold py-2 px-4 rounded-lg shadow-md transition-all text-white ${
+            hasShelfSelection
+              ? 'bg-sky-600 hover:bg-sky-700 cursor-pointer'
+              : 'bg-gray-400 opacity-50 cursor-not-allowed'
+          }`}
+        >
+          Save to Library
         </button>
       </div>
 

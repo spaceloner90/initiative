@@ -1,4 +1,3 @@
-import { useDroppable } from '@dnd-kit/core';
 import { rectSortingStrategy, SortableContext } from '@dnd-kit/sortable';
 import { useRef, useState, type MouseEvent } from 'react';
 import { TURN_MARKER_ID } from '../../domain/types';
@@ -29,10 +28,6 @@ export function InitiativeShelf() {
   const setTurnNumber = useTrackerStore((s) => s.setTurnNumber);
   const setContextMenu = useTrackerStore((s) => s.setContextMenu);
   const setActiveModal = useTrackerStore((s) => s.setActiveModal);
-
-  const { setNodeRef: setDropRef, isOver } = useDroppable({
-    id: 'shelf-dropzone',
-  });
 
   const shelfRef = useRef<HTMLDivElement | null>(null);
   const [marquee, setMarquee] = useState<SelectionRect | null>(null);
@@ -98,15 +93,10 @@ export function InitiativeShelf() {
     <div className="w-full max-w-6xl mx-auto px-4 py-8">
       <SortableContext items={shelfOrder} strategy={rectSortingStrategy}>
         <div
-          ref={(node) => {
-            setDropRef(node);
-            shelfRef.current = node;
-          }}
+          ref={shelfRef}
           onMouseDown={handleMouseDown}
           data-testid="initiative-shelf"
-          className={`flex flex-wrap justify-center items-start gap-4 min-h-80 p-5 bg-white rounded-xl shadow-inner border-2 transition-colors ${
-            isOver ? 'border-blue-400 bg-blue-50/30' : 'border-transparent'
-          }`}
+          className="flex flex-wrap justify-center items-start gap-4 min-h-80 p-5 bg-white rounded-xl shadow-inner"
         >
           {shelfOrder.map((id) => {
             if (id === TURN_MARKER_ID) {

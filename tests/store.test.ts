@@ -112,6 +112,19 @@ describe('useTrackerStore', () => {
     expect(state.compendiumOrder).toContain(compId);
   });
 
+  it('saves selected shelf characters as clean copies into My Library', () => {
+    const hectorId = useTrackerStore.getState().shelfOrder[4];
+    useTrackerStore.getState().selectCard(hectorId, 'shelf', false);
+    useTrackerStore.getState().saveSelectedShelfToLibrary();
+
+    const state = useTrackerStore.getState();
+    expect(state.compendiumOrder).toHaveLength(2);
+    const saved = state.characters[state.compendiumOrder[0]];
+    expect(saved.name).toBe('Hector the Well-Endowed');
+    expect(saved.initiative).toBe(0);
+    expect(saved.statuses).toEqual([]);
+  });
+
   it('logs dice rolls and errors cleanly', () => {
     useTrackerStore.getState().executeRollExpression('1d20+5');
     const last = useTrackerStore.getState().logs.at(-1);

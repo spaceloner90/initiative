@@ -1,4 +1,3 @@
-import { useDraggable, useDroppable } from '@dnd-kit/core';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { BookmarkPlus, Download, Loader2, Lock, Plus } from 'lucide-react';
 import { useMemo, useRef } from 'react';
@@ -38,22 +37,11 @@ function CompendiumRow({
   onContextMenu: (id: string, x: number, y: number) => void;
 }) {
   const { entry, isReadOnly, sourceLabel } = item;
-
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
-    id: isReadOnly ? `ref-drag-${entry.id}` : `comp-${entry.id}`,
-    data: isReadOnly
-      ? { type: 'reference-character', entry }
-      : { type: 'compendium-character', characterId: entry.id },
-  });
-
   const resolvedImg = useResolvedImage(entry.bgImageKey);
   const systemPlugin = getGameSystem(entry.system);
 
   return (
     <div
-      ref={setNodeRef}
-      {...attributes}
-      {...listeners}
       onClick={(e) => {
         if (!isReadOnly) onSelect(entry.id, e.shiftKey);
       }}
@@ -63,11 +51,11 @@ function CompendiumRow({
         e.preventDefault();
         onContextMenu(entry.id, e.clientX, e.clientY);
       }}
-      className={`group flex items-center gap-2 p-2 rounded-lg border cursor-grab active:cursor-grabbing transition-all select-none ${
+      className={`group flex items-center gap-2 p-2 rounded-lg border cursor-pointer transition-colors select-none ${
         isSelected
           ? 'bg-blue-50 border-blue-500 ring-2 ring-blue-400/50 shadow-sm'
           : 'bg-white border-gray-200 hover:border-gray-300 hover:bg-gray-50'
-      } ${isDragging ? 'opacity-50' : ''}`}
+      }`}
     >
       {/* Thumbnail / Color badge */}
       <div
@@ -122,7 +110,6 @@ function CompendiumRow({
               e.stopPropagation();
               onOpenNotes(item);
             }}
-            onPointerDown={(e) => e.stopPropagation()}
             className="p-1 text-sm rounded hover:bg-gray-200 cursor-pointer"
           >
             📝
@@ -137,7 +124,6 @@ function CompendiumRow({
               e.stopPropagation();
               onCopyToLibrary(entry);
             }}
-            onPointerDown={(e) => e.stopPropagation()}
             className="p-1 rounded text-indigo-600 hover:bg-indigo-100 transition-colors cursor-pointer"
           >
             <BookmarkPlus className="w-4 h-4" />
@@ -151,7 +137,6 @@ function CompendiumRow({
             e.stopPropagation();
             onAddToShelf(entry);
           }}
-          onPointerDown={(e) => e.stopPropagation()}
           className="p-1 rounded bg-green-600 hover:bg-green-700 text-white transition-colors cursor-pointer"
         >
           <Plus className="w-4 h-4" />
@@ -211,14 +196,6 @@ export function CompendiumDrawer() {
   const openReferencePreview = useTrackerStore((s) => s.openReferencePreview);
   const setActiveModal = useTrackerStore((s) => s.setActiveModal);
   const setContextMenu = useTrackerStore((s) => s.setContextMenu);
-
-  const { setNodeRef: setDropRef, isOver } = useDroppable({
-    id: 'compendium-dropzone',
-  });
-
-  const { setNodeRef: setLibraryTabDropRef, isOver: isOverLibraryTab } = useDroppable({
-    id: 'my-library-tab-dropzone',
-  });
 
   const scrollParentRef = useRef<HTMLDivElement | null>(null);
 
@@ -336,12 +313,7 @@ export function CompendiumDrawer() {
       </button>
 
       {/* Drawer Content */}
-      <div
-        ref={setDropRef}
-        className={`w-[340px] h-full bg-gray-100 border-l flex flex-col shadow-2xl ${
-          isOver ? 'border-blue-500 bg-blue-50/40' : 'border-gray-300'
-        }`}
-      >
+      <div className="w-[340px] h-full bg-gray-100 border-l border-gray-300 flex flex-col shadow-2xl">
         {/* Source Tabs */}
         <div
           role="tablist"
@@ -349,7 +321,6 @@ export function CompendiumDrawer() {
           className="flex items-center gap-1 p-2 pb-1.5 bg-gray-200 border-b border-gray-300 overflow-x-auto"
         >
           <button
-            ref={setLibraryTabDropRef}
             type="button"
             role="tab"
             aria-selected={searchScope === 'tab' && activeTab === 'library'}
@@ -358,11 +329,9 @@ export function CompendiumDrawer() {
               setActiveTab('library');
             }}
             className={`px-2.5 py-1.5 rounded-md text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
-              isOverLibraryTab
-                ? 'bg-indigo-600 text-white ring-2 ring-indigo-300 shadow-sm'
-                : searchScope === 'tab' && activeTab === 'library'
-                  ? 'bg-white text-gray-900 shadow-sm'
-                  : 'text-gray-700 hover:bg-gray-300/70'
+              searchScope === 'tab' && activeTab === 'library'
+                ? 'bg-white text-gray-900 shadow-sm'
+                : 'text-gray-700 hover:bg-gray-300/70'
             }`}
           >
             My Library ({compendiumOrder.length})
@@ -503,7 +472,7 @@ export function CompendiumDrawer() {
           ) : filteredItems.length === 0 ? (
             <div className="text-center text-xs text-gray-500 py-8 px-4">
               {totalUnfiltered === 0 && activeTab === 'library'
-                ? 'My Library is empty. Switch to a reference tab to drag or save monsters, or drag a card from the shelf here.'
+                ? 'My Library is empty. Switch to a reference tab to save monsters or select shelf cards and click "Save to Library".'
                 : 'No monsters match the current search/CR filter.'}
             </div>
           ) : (
