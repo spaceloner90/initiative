@@ -158,12 +158,14 @@ export function CharacterCard({
     >
       {/* Lazy-loaded portrait background with automatic fallback to card color */}
       {character.bgImageKey && (
-        <SmartPortrait
-          imageKey={character.bgImageKey}
-          alt={character.name || 'Character portrait'}
-          onLoadedChange={setHasLoadedImage}
-          className="absolute inset-0 pointer-events-none"
-        />
+        <div className="absolute inset-0 pointer-events-none">
+          <SmartPortrait
+            imageKey={character.bgImageKey}
+            alt={character.name || 'Character portrait'}
+            onLoadedChange={setHasLoadedImage}
+            className="w-full h-full"
+          />
+        </div>
       )}
 
       {/* Subtle dark overlay only when portrait image has loaded for text contrast */}
