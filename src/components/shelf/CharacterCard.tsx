@@ -162,6 +162,7 @@ export function CharacterCard({
           <SmartPortrait
             imageKey={character.bgImageKey}
             alt={character.name || 'Character portrait'}
+            optimizeWidth={320}
             onLoadedChange={setHasLoadedImage}
             className="w-full h-full"
           />

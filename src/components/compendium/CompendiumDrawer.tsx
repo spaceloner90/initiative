@@ -62,6 +62,7 @@ function CompendiumRow({
       <SmartPortrait
         imageKey={entry.bgImageKey}
         alt={entry.name || 'Monster portrait'}
+        optimizeWidth={96}
         deferLoad={isScrolling}
         className={`w-9 h-9 rounded-md flex-shrink-0 shadow-inner ${entry.bgColor}`}
         fallback={
@@ -287,7 +288,7 @@ export function CompendiumDrawer() {
     count: filteredItems.length,
     getScrollElement: () => scrollParentRef.current,
     estimateSize: () => 68,
-    overscan: 8,
+    overscan: 2,
   });
 
   const handleOpenNotes = (item: DisplayItem) => {

@@ -71,6 +71,7 @@ export function NotesModal() {
               <SmartPortrait
                 imageKey={primary.bgImageKey}
                 alt={primary.name || 'Monster portrait'}
+                optimizeWidth={128}
                 className={`w-12 h-12 rounded-lg flex-shrink-0 shadow border border-gray-200 ${primary.bgColor}`}
               />
             )}
