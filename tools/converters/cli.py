@@ -11,6 +11,7 @@ from typing import Any
 from .dnd5e import convert_dnd5e_file
 from .images import apply_images, load_or_fetch_image_cache
 from .pf2e import convert_pf2e_directory
+from .spells5e import load_or_fetch_5e_spells, wrap_spellbook
 
 PACK_FORMAT = "initiative-tracker-pack"
 SCHEMA_VERSION = 1
@@ -48,6 +49,7 @@ def build_all(
     pf2e_core_dir: Path | None,
     out_dir: Path,
     image_cache_path: Path | None = None,
+    spells_cache_path: Path | None = None,
     fetch_images: bool = True,
     refresh_images: bool = False,
 ) -> list[dict[str, Any]]:
@@ -87,6 +89,21 @@ def build_all(
             f"Built {out_file} ({len(dnd5e_entries)} entries, "
             f"{img_hits} with images, {out_file.stat().st_size:,} bytes)"
         )
+
+        # Build deduplicated 5e SRD spellbook lookup
+        if spells_cache_path is not None:
+            try:
+                spells_map = load_or_fetch_5e_spells(
+                    spells_cache_path, refresh=refresh_images
+                )
+                spells_out = out_dir / "dnd_5e_spells.json"
+                write_json(spells_out, wrap_spellbook(spells_map))
+                print(
+                    f"Built {spells_out} ({len(spells_map)} spells, "
+                    f"{spells_out.stat().st_size:,} bytes)"
+                )
+            except Exception as err:
+                print(f"Warning: could not build 5e spellbook: {err}")
 
     if pf2e_entries is not None:
         img_hits = apply_images(
@@ -153,6 +170,12 @@ def main() -> None:
         help="Local cache JSON file for resolved portrait URLs.",
     )
     parser.add_argument(
+        "--spells-cache",
+        type=Path,
+        default=Path("tools/data/dnd_5e_spells_raw.json"),
+        help="Local cache JSON file for raw D&D 5e SRD spells.",
+    )
+    parser.add_argument(
         "--no-images",
         action="store_true",
         help="Skip fetching/attaching monster image URLs.",
@@ -160,7 +183,7 @@ def main() -> None:
     parser.add_argument(
         "--refresh-images",
         action="store_true",
-        help="Re-fetch image URLs even if cached locally.",
+        help="Re-fetch image URLs and spells even if cached locally.",
     )
     args = parser.parse_args()
     build_all(
@@ -168,6 +191,7 @@ def main() -> None:
         args.pf2e_dir,
         args.out_dir,
         image_cache_path=args.image_cache,
+        spells_cache_path=args.spells_cache,
         fetch_images=not args.no_images,
         refresh_images=args.refresh_images,
     )

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .models import clean_html_to_text, parse_challenge, slugify
+from .spells5e import parse_5e_spellcasting_trait
 
 CR_TO_XP: dict[str, int] = {
     "0": 10, "1/8": 25, "1/4": 50, "1/2": 100,
@@ -131,6 +132,22 @@ def convert_dnd5e_monster(raw: dict[str, Any]) -> dict[str, Any] | None:
             except (ValueError, TypeError):
                 pass
 
+    traits: list[dict[str, str]] = []
+    spellcasting: list[dict[str, Any]] = []
+    for item in raw.get("special_abilities") or []:
+        if not isinstance(item, dict):
+            continue
+        t_name = str(item.get("name", "")).strip() or "Feature"
+        t_desc = str(item.get("desc", ""))
+        if "spellcasting" in t_name.lower():
+            parsed_sc = parse_5e_spellcasting_trait(t_name, t_desc)
+            if parsed_sc:
+                spellcasting.append(parsed_sc)
+                continue
+        cleaned_desc = clean_html_to_text(t_desc)
+        if t_name or cleaned_desc:
+            traits.append({"name": t_name, "description": cleaned_desc})
+
     stat_block: dict[str, Any] = {
         "system": "dnd5e",
         "size": str(raw.get("size", "Medium")),
@@ -152,7 +169,8 @@ def convert_dnd5e_monster(raw: dict[str, Any]) -> dict[str, Any] | None:
         "languages": str(raw.get("languages") or ""),
         "xp": xp,
         "proficiencyBonus": pb,
-        "traits": _convert_feature_list(raw.get("special_abilities")),
+        "traits": traits,
+        "spellcasting": spellcasting,
         "actions": _convert_feature_list(raw.get("actions")),
         "reactions": _convert_feature_list(raw.get("reactions")),
         "legendaryActions": _convert_feature_list(raw.get("legendary_actions")),

@@ -7,6 +7,7 @@ from tools.converters.dnd5e import convert_dnd5e_monster
 from tools.converters.images import _candidate_wiki_titles, apply_images
 from tools.converters.models import clean_html_to_text, parse_challenge
 from tools.converters.pf2e import convert_pf2e_monster
+from tools.converters.spells5e import normalize_spell_slug, parse_5e_spellcasting_trait
 
 
 class ConverterTests(unittest.TestCase):
@@ -140,6 +141,26 @@ class ConverterTests(unittest.TestCase):
             "https://www.dnd5eapi.co/api/images/monsters/aboleth.png",
         )
         self.assertEqual(entries[1]["imageUrl"], "https://pathfinderwiki.com/goblin.webp")
+
+    def test_5e_spellcasting_parser_and_aliases(self) -> None:
+        self.assertEqual(normalize_spell_slug("Melf's acid arrow"), "acid-arrow")
+        self.assertEqual(normalize_spell_slug("mage armor*"), "mage-armor")
+        self.assertEqual(normalize_spell_slug("dimension door (self only)"), "dimension-door")
+
+        raw_desc = (
+            "The mage is a 9th-level spellcaster.\n\n"
+            "• Cantrips (at will): fire bolt, light\n"
+            "• 1st level (4 slots): mage armor*, magic missile\n"
+            "At will: thunderwave 3/day each: create food and water (can create wine)\n"
+            "* Cast before combat."
+        )
+        parsed = parse_5e_spellcasting_trait("Spellcasting", raw_desc)
+        self.assertIsNotNone(parsed)
+        assert parsed is not None
+        self.assertEqual(len(parsed["groups"]), 4)
+        self.assertEqual(parsed["groups"][1]["spells"][0]["slug"], "mage-armor")
+        self.assertEqual(parsed["groups"][3]["spells"][0]["slug"], "create-food-and-water")
+        self.assertEqual(parsed["footer"], "* Cast before combat.")
 
 
 if __name__ == "__main__":

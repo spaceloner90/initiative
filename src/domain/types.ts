@@ -19,6 +19,37 @@ export interface Dnd5eAbilities {
   cha: number;
 }
 
+export interface Dnd5eSpellRef {
+  name: string;
+  slug: string;
+}
+
+export interface Dnd5eSpellGroup {
+  label: string;
+  spells: Dnd5eSpellRef[];
+}
+
+export interface Dnd5eSpellcastingBlock {
+  name: string;
+  header: string;
+  footer?: string;
+  groups: Dnd5eSpellGroup[];
+}
+
+export interface Dnd5eSpellDetails {
+  name: string;
+  level: number;
+  school: string;
+  castingTime: string;
+  range: string;
+  components: string;
+  duration: string;
+  concentration: boolean;
+  ritual: boolean;
+  description: string;
+  higherLevel?: string;
+}
+
 export interface Dnd5eStatBlockData {
   system: 'dnd5e';
   size: string;
@@ -41,6 +72,7 @@ export interface Dnd5eStatBlockData {
   xp: number;
   proficiencyBonus: number;
   traits: NamedFeature[];
+  spellcasting?: Dnd5eSpellcastingBlock[];
   actions: NamedFeature[];
   reactions: NamedFeature[];
   legendaryActions: NamedFeature[];

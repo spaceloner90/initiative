@@ -21,6 +21,8 @@ vi.mock('../src/storage/imageStore', () => ({
 
 import App from '../src/App';
 import { useTrackerStore } from '../src/state/useTrackerStore';
+import { resetDnd5eSpellCache } from '../src/storage/dnd5eSpellBook';
+import { Dnd5eStatBlock } from '../src/systems/dnd5e/Dnd5eStatBlock';
 import { Pf2eStatBlock } from '../src/systems/pf2e/Pf2eStatBlock';
 
 describe('Initiative Tracker UI feature tests', () => {
@@ -212,5 +214,100 @@ describe('Initiative Tracker UI feature tests', () => {
     expect(onRoll).toHaveBeenCalledWith('1d20+8');
     fireEvent.click(screen.getByRole('button', { name: '1d6' }));
     expect(onRoll).toHaveBeenCalledWith('1d6');
+  });
+
+  it('lazy-loads 5e SRD spellbook and renders expandable inline spell descriptions with clickable dice', async () => {
+    resetDnd5eSpellCache();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          format: 'initiative-tracker-spells',
+          schemaVersion: 1,
+          spells: {
+            fireball: {
+              name: 'Fireball',
+              level: 3,
+              school: 'Evocation',
+              castingTime: '1 action',
+              range: '150 feet',
+              components: 'V, S, M',
+              duration: 'Instantaneous',
+              concentration: false,
+              ritual: false,
+              description: 'Each creature takes 8d6 fire damage on a failed save.',
+              higherLevel: 'Damage increases by 1d6 per slot level above 3rd.',
+            },
+          },
+        }),
+      }),
+    );
+
+    const onRoll = vi.fn();
+    render(
+      <Dnd5eStatBlock
+        onRoll={onRoll}
+        character={{
+          id: 'mage-test',
+          system: 'dnd5e',
+          name: 'Archmage',
+          hp: 99,
+          totalHp: 99,
+          ac: 15,
+          initiative: 0,
+          initiativeBonus: 2,
+          statuses: [],
+          bgColor: 'bg-indigo-500',
+          bgImageKey: '',
+          challenge: { label: '12', numeric: 12 },
+          notes: '',
+          statBlock: {
+            system: 'dnd5e',
+            size: 'Medium',
+            type: 'humanoid',
+            subtype: 'any race',
+            alignment: 'any alignment',
+            ac: 15,
+            hp: 99,
+            hitDice: '18d8 + 18',
+            speed: '30 ft.',
+            abilities: { str: 10, dex: 14, con: 12, int: 20, wis: 15, cha: 16 },
+            saves: { int: 9, wis: 6 },
+            skills: { Arcana: 13 },
+            damageVulnerabilities: '',
+            damageResistances: '',
+            damageImmunities: '',
+            conditionImmunities: '',
+            senses: 'passive Perception 12',
+            languages: 'any six languages',
+            xp: 8400,
+            proficiencyBonus: 4,
+            traits: [],
+            spellcasting: [
+              {
+                name: 'Spellcasting',
+                header: 'Spell save DC 17, +9 to hit with spell attacks.',
+                groups: [
+                  {
+                    label: '3rd level (3 slots)',
+                    spells: [{ name: 'fireball', slug: 'fireball' }],
+                  },
+                ],
+              },
+            ],
+            actions: [],
+            reactions: [],
+            legendaryActions: [],
+          },
+        }}
+      />,
+    );
+
+    // Wait for lazy spellbook fetch to populate Fireball's description
+    const dmgRollBtn = await screen.findByRole('button', { name: '8d6' });
+    expect(screen.getByText(/3rd-lvl Evocation/i)).toBeInTheDocument();
+    fireEvent.click(dmgRollBtn);
+    expect(onRoll).toHaveBeenCalledWith('8d6');
   });
 });

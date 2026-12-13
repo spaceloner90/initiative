@@ -1,4 +1,11 @@
-import type { Dnd5eAbilities, Dnd5eStatBlockData } from '../../domain/types';
+import { useEffect, useState } from 'react';
+import type {
+  Dnd5eAbilities,
+  Dnd5eSpellcastingBlock,
+  Dnd5eSpellDetails,
+  Dnd5eStatBlockData,
+} from '../../domain/types';
+import { getCachedDnd5eSpells, loadDnd5eSpells } from '../../storage/dnd5eSpellBook';
 import { ClickableRollText, RollChip } from '../ClickableRollText';
 import type { StatBlockViewProps } from '../types';
 
@@ -19,8 +26,32 @@ function abilityMod(score: number): number {
   return Math.floor((score - 10) / 2);
 }
 
+function formatSpellLevel(level: number): string {
+  if (level === 0) return 'Cantrip';
+  if (level === 1) return '1st-lvl';
+  if (level === 2) return '2nd-lvl';
+  if (level === 3) return '3rd-lvl';
+  return `${level}th-lvl`;
+}
+
 export function Dnd5eStatBlock({ character, onRoll }: StatBlockViewProps) {
   const sb = character.statBlock as Dnd5eStatBlockData | undefined;
+  const hasSpellcasting = Boolean(sb?.spellcasting && sb.spellcasting.length > 0);
+  const [spellBook, setSpellBook] = useState<Record<string, Dnd5eSpellDetails> | null>(
+    () => getCachedDnd5eSpells(),
+  );
+
+  useEffect(() => {
+    if (!hasSpellcasting || spellBook) return;
+    let cancelled = false;
+    void loadDnd5eSpells().then((loaded) => {
+      if (!cancelled) setSpellBook(loaded);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [hasSpellcasting, spellBook]);
+
   if (!sb || sb.system !== 'dnd5e') return null;
 
   const subtype = sb.subtype ? ` (${sb.subtype})` : '';
@@ -183,8 +214,15 @@ export function Dnd5eStatBlock({ character, onRoll }: StatBlockViewProps) {
 
       <div className="stat-divider-5e" />
 
-      {/* Traits, Actions, Reactions, Legendary Actions */}
+      {/* Traits, Spellcasting, Actions, Reactions, Legendary Actions */}
       <FeatureSection title="Traits" items={sb.traits} italicNames onRoll={onRoll} />
+      {sb.spellcasting && sb.spellcasting.length > 0 && (
+        <SpellcastingSection
+          blocks={sb.spellcasting}
+          spellBook={spellBook}
+          onRoll={onRoll}
+        />
+      )}
       <FeatureSection title="Actions" items={sb.actions} onRoll={onRoll} />
       <FeatureSection title="Reactions" items={sb.reactions} onRoll={onRoll} />
       <FeatureSection
@@ -192,6 +230,110 @@ export function Dnd5eStatBlock({ character, onRoll }: StatBlockViewProps) {
         items={sb.legendaryActions}
         onRoll={onRoll}
       />
+    </div>
+  );
+}
+
+function SpellcastingSection({
+  blocks,
+  spellBook,
+  onRoll,
+}: {
+  blocks: Dnd5eSpellcastingBlock[];
+  spellBook: Record<string, Dnd5eSpellDetails> | null;
+  onRoll: (expr: string) => void;
+}) {
+  return (
+    <div className="space-y-3 pt-1">
+      {blocks.map((block, bIdx) => (
+        <div key={`${block.name}-${bIdx}`} className="space-y-2">
+          <h4 className="text-lg font-bold text-[#822000] border-b border-[#822000]/50 pb-0.5">
+            {block.name}
+          </h4>
+          {block.header && (
+            <p className="text-sm leading-relaxed text-gray-800">
+              <ClickableRollText text={block.header} onRoll={onRoll} />
+            </p>
+          )}
+
+          <div className="space-y-2">
+            {block.groups.map((group, gIdx) => (
+              <div key={`${group.label}-${gIdx}`} className="space-y-1">
+                <div className="text-xs font-bold uppercase tracking-wide text-[#822000]">
+                  {group.label}
+                </div>
+                <div className="space-y-1">
+                  {group.spells.map((spellRef, sIdx) => {
+                    const details = spellBook?.[spellRef.slug];
+                    if (!details) {
+                      return (
+                        <div
+                          key={`${spellRef.slug}-${sIdx}`}
+                          className="text-sm bg-white/70 rounded border border-amber-200 px-2.5 py-1 text-gray-800 capitalize"
+                        >
+                          {spellRef.name}
+                        </div>
+                      );
+                    }
+                    return (
+                      <details
+                        key={`${spellRef.slug}-${sIdx}`}
+                        className="text-sm bg-white rounded border border-amber-200 px-2.5 py-1.5"
+                      >
+                        <summary className="cursor-pointer font-semibold text-gray-900">
+                          <span className="capitalize">{spellRef.name}</span>{' '}
+                          <span className="text-xs font-normal text-gray-500">
+                            ({formatSpellLevel(details.level)} {details.school}
+                            {details.castingTime ? ` • ${details.castingTime}` : ''}
+                            {details.range ? ` • ${details.range}` : ''}
+                            {details.concentration ? ' • Conc.' : ''})
+                          </span>
+                        </summary>
+                        <div className="mt-1.5 space-y-1.5 text-xs text-gray-700 leading-relaxed border-t border-amber-100 pt-1.5">
+                          <div className="text-[11px] text-gray-500 flex flex-wrap gap-x-3 gap-y-0.5">
+                            {details.components && (
+                              <span>
+                                <strong>Components:</strong> {details.components}
+                              </span>
+                            )}
+                            {details.duration && (
+                              <span>
+                                <strong>Duration:</strong> {details.duration}
+                              </span>
+                            )}
+                            {details.ritual && (
+                              <span className="font-semibold text-amber-800">Ritual</span>
+                            )}
+                          </div>
+                          <div className="text-sm text-gray-800">
+                            <ClickableRollText
+                              text={details.description}
+                              onRoll={onRoll}
+                            />
+                          </div>
+                          {details.higherLevel && (
+                            <div className="text-xs text-gray-700 italic">
+                              <strong className="not-italic">At Higher Levels:</strong>{' '}
+                              <ClickableRollText
+                                text={details.higherLevel}
+                                onRoll={onRoll}
+                              />
+                            </div>
+                          )}
+                        </div>
+                      </details>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {block.footer && (
+            <p className="text-xs italic text-gray-600">{block.footer}</p>
+          )}
+        </div>
+      ))}
     </div>
   );
 }

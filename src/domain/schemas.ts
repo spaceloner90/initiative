@@ -17,6 +17,40 @@ const abilitiesSchema = z.object({
   cha: z.number(),
 });
 
+const dnd5eSpellcastingBlockSchema = z.object({
+  name: z.string(),
+  header: z.string().default(''),
+  footer: z.string().optional(),
+  groups: z
+    .array(
+      z.object({
+        label: z.string(),
+        spells: z.array(z.object({ name: z.string(), slug: z.string() })),
+      }),
+    )
+    .default([]),
+});
+
+export const dnd5eSpellDetailsSchema = z.object({
+  name: z.string(),
+  level: z.number(),
+  school: z.string().default(''),
+  castingTime: z.string().default(''),
+  range: z.string().default(''),
+  components: z.string().default(''),
+  duration: z.string().default(''),
+  concentration: z.boolean().default(false),
+  ritual: z.boolean().default(false),
+  description: z.string(),
+  higherLevel: z.string().optional(),
+});
+
+export const dnd5eSpellBookSchema = z.object({
+  format: z.string().optional(),
+  schemaVersion: z.number().optional(),
+  spells: z.record(z.string(), dnd5eSpellDetailsSchema),
+});
+
 export const dnd5eStatBlockSchema = z.object({
   system: z.literal('dnd5e'),
   size: z.string(),
@@ -39,6 +73,7 @@ export const dnd5eStatBlockSchema = z.object({
   xp: z.number().default(0),
   proficiencyBonus: z.number().default(2),
   traits: z.array(namedFeatureSchema).default([]),
+  spellcasting: z.array(dnd5eSpellcastingBlockSchema).default([]),
   actions: z.array(namedFeatureSchema).default([]),
   reactions: z.array(namedFeatureSchema).default([]),
   legendaryActions: z.array(namedFeatureSchema).default([]),
