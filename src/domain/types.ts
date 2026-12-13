@@ -190,6 +190,7 @@ export interface ReferencePackData {
 export interface LogRollEntry {
   expression: string;
   total: number;
+  label?: string;
   breakdown?: string;
 }
 
@@ -209,6 +210,7 @@ export interface LogEntry {
 }
 
 export type ContainerZone = 'shelf' | 'compendium' | 'reference';
+export type MobileTab = 'tracker' | 'details' | 'compendium' | 'log';
 
 export const COLOR_PALETTE = [
   'bg-red-500',

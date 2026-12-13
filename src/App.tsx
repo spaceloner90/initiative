@@ -1,6 +1,7 @@
 import {
   DndContext,
   PointerSensor,
+  TouchSensor,
   closestCenter,
   useSensor,
   useSensors,
@@ -8,22 +9,26 @@ import {
 } from '@dnd-kit/core';
 import { lazy, Suspense, useCallback, useEffect } from 'react';
 import { CompendiumDrawer } from './components/compendium/CompendiumDrawer';
-import { ZoomControls } from './components/layout/ZoomControls';
+import { DetailsInspector } from './components/inspector/DetailsInspector';
+import { MobileBottomNav } from './components/layout/MobileBottomNav';
+import { TopHeader } from './components/layout/TopHeader';
 import { CombatLogDrawer } from './components/log/CombatLogDrawer';
 import { CompendiumDataModal } from './components/modals/CompendiumDataModal';
 import { ContextMenu } from './components/modals/ContextMenu';
-import { NotesModal } from './components/modals/NotesModal';
+import { ShortcutsModal } from './components/modals/ShortcutsModal';
 import { StatusModal } from './components/modals/StatusModal';
 import { InitiativeShelf } from './components/shelf/InitiativeShelf';
+import { SelectionActionBar } from './components/shelf/SelectionActionBar';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useTrackerStore } from './state/useTrackerStore';
+import { useTheme } from './theme/useTheme';
 
 const Dice3DModal = lazy(() => import('./dice/Dice3DModal'));
 
 export default function App() {
+  useTheme();
   const initialize = useTrackerStore((s) => s.initialize);
-  const isCompendiumOpen = useTrackerStore((s) => s.isCompendiumOpen);
-  const isLogOpen = useTrackerStore((s) => s.isLogOpen);
+  const mobileActiveTab = useTrackerStore((s) => s.mobileActiveTab);
   const activeModal = useTrackerStore((s) => s.activeModal);
   const setActiveModal = useTrackerStore((s) => s.setActiveModal);
   const zoom = useTrackerStore((s) => s.zoom);
@@ -61,6 +66,9 @@ export default function App() {
     useSensor(PointerSensor, {
       activationConstraint: { distance: 8 },
     }),
+    useSensor(TouchSensor, {
+      activationConstraint: { delay: 140, tolerance: 8 },
+    }),
   );
 
   const handleDragEnd = (event: DragEndEvent) => {
@@ -75,36 +83,57 @@ export default function App() {
       collisionDetection={closestCenter}
       onDragEnd={handleDragEnd}
     >
-      <div className="relative w-screen h-screen overflow-hidden bg-gray-100">
-        <ZoomControls />
+      <div className="flex flex-col w-screen h-dvh overflow-hidden t-canvas transition-colors duration-200">
+        {/* Global Top Encounter Bar */}
+        <TopHeader onTriggerD20={triggerD20} />
 
-        {/* Main Scrollable Stage */}
-        <main
-          className={`absolute inset-0 overflow-y-auto transition-[padding-right,bottom] duration-300 ease-in-out ${
-            isCompendiumOpen ? 'pr-[340px]' : 'pr-0'
-          } ${isLogOpen ? 'bottom-[240px]' : 'bottom-0'}`}
-        >
+        {/* Responsive Workspace Body */}
+        <div className="flex-1 flex min-h-0 overflow-hidden relative">
+          {/* Left Dockable Details Inspector (desktop) / Details Tab (mobile) */}
+          <DetailsInspector />
+
+          {/* Center Stage: Initiative Shelf + Desktop Bottom Combat Log */}
           <div
-            style={{
-              transform: `scale(${zoom})`,
-              transformOrigin: 'top center',
-            }}
-            className="transition-transform duration-150 ease-out"
+            className={`flex-1 flex flex-col min-w-0 h-full overflow-hidden ${
+              mobileActiveTab === 'tracker' || mobileActiveTab === 'log'
+                ? 'flex'
+                : 'hidden lg:flex'
+            }`}
           >
-            <InitiativeShelf />
+            <main
+              className={`flex-1 overflow-y-auto min-h-0 ${
+                mobileActiveTab === 'tracker' ? 'block' : 'hidden lg:block'
+              }`}
+            >
+              <div
+                style={
+                  zoom !== 1
+                    ? { transform: `scale(${zoom})`, transformOrigin: 'top center' }
+                    : undefined
+                }
+                className="transition-transform duration-150 ease-out"
+              >
+                <InitiativeShelf />
+              </div>
+            </main>
+
+            <CombatLogDrawer onTriggerD20={triggerD20} />
           </div>
-        </main>
 
-        {/* Slide-out Compendium Drawer */}
-        <CompendiumDrawer />
+          {/* Right Dockable Compendium (desktop) / Compendium Tab (mobile) */}
+          <CompendiumDrawer />
+        </div>
 
-        {/* Slide-up Combat Log */}
-        <CombatLogDrawer onTriggerD20={triggerD20} />
+        {/* Floating Contextual Selection Action Bar */}
+        <SelectionActionBar />
 
-        {/* Modals & Context Menu */}
+        {/* Mobile Bottom Navigation Bar (< lg) */}
+        <MobileBottomNav />
+
+        {/* Modals & Desktop Right-Click Context Menu */}
         <StatusModal />
-        <NotesModal />
         <CompendiumDataModal />
+        <ShortcutsModal />
         <ContextMenu />
 
         {/* Lazy-loaded 3D d20 Modal */}

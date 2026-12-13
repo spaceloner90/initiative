@@ -21,15 +21,19 @@ export function Pf2eStatBlock({ character, onRoll }: StatBlockViewProps) {
 
   const skillEntries = Object.entries(sb.skills);
   const perceptionStr = formatMod(sb.perception);
+  const rollWith = (expr: string, detail?: string) => {
+    const prefix = character.name || 'Creature';
+    onRoll(expr, detail ? `${prefix} — ${detail}` : prefix);
+  };
 
   return (
-    <div className="bg-slate-50 border border-slate-300 rounded-lg p-5 text-gray-900 space-y-3 shadow-inner">
+    <div className="bg-slate-50 border border-slate-300 rounded-lg p-4 sm:p-5 text-gray-900 space-y-3 shadow-inner">
       {/* Header */}
       <div className="flex items-baseline justify-between gap-2 border-b-2 border-slate-800 pb-1.5">
-        <h3 className="text-2xl font-bold text-slate-900 tracking-tight uppercase">
+        <h3 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight uppercase">
           {character.name || 'Unnamed Creature'}
         </h3>
-        <span className="text-lg font-bold text-slate-800 whitespace-nowrap">
+        <span className="text-base sm:text-lg font-bold text-slate-800 whitespace-nowrap">
           Creature {sb.level}
         </span>
       </div>
@@ -61,7 +65,7 @@ export function Pf2eStatBlock({ character, onRoll }: StatBlockViewProps) {
           <RollChip
             label={perceptionStr}
             expression={`1d20${perceptionStr}`}
-            onRoll={onRoll}
+            onRoll={(expr) => rollWith(expr, 'Perception')}
             className="text-xs"
           />
           {sb.senses.length > 0 && (
@@ -85,7 +89,7 @@ export function Pf2eStatBlock({ character, onRoll }: StatBlockViewProps) {
                   key={skill}
                   label={`${skill} ${modStr}`}
                   expression={`1d20${modStr}`}
-                  onRoll={onRoll}
+                  onRoll={(expr) => rollWith(expr, skill)}
                   className="text-xs"
                 />
               );
@@ -95,7 +99,7 @@ export function Pf2eStatBlock({ character, onRoll }: StatBlockViewProps) {
       </div>
 
       {/* Ability Modifiers */}
-      <div className="grid grid-cols-6 gap-2 text-center py-2 border-y border-slate-300">
+      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center py-2 border-y border-slate-300">
         {ABILITY_ORDER.map((abbr) => {
           const modStr = formatMod(sb.abilities[abbr]);
           return (
@@ -104,7 +108,7 @@ export function Pf2eStatBlock({ character, onRoll }: StatBlockViewProps) {
               <RollChip
                 label={modStr}
                 expression={`1d20${modStr}`}
-                onRoll={onRoll}
+                onRoll={(expr) => rollWith(expr, abbr.toUpperCase())}
                 className="text-xs mt-0.5"
               />
             </div>
@@ -123,21 +127,21 @@ export function Pf2eStatBlock({ character, onRoll }: StatBlockViewProps) {
           <RollChip
             label={formatMod(sb.saves.fortitude)}
             expression={`1d20${formatMod(sb.saves.fortitude)}`}
-            onRoll={onRoll}
+            onRoll={(expr) => rollWith(expr, 'Fortitude')}
             className="text-xs"
           />
           <span className="font-bold">Ref</span>
           <RollChip
             label={formatMod(sb.saves.reflex)}
             expression={`1d20${formatMod(sb.saves.reflex)}`}
-            onRoll={onRoll}
+            onRoll={(expr) => rollWith(expr, 'Reflex')}
             className="text-xs"
           />
           <span className="font-bold">Will</span>
           <RollChip
             label={formatMod(sb.saves.will)}
             expression={`1d20${formatMod(sb.saves.will)}`}
-            onRoll={onRoll}
+            onRoll={(expr) => rollWith(expr, 'Will')}
             className="text-xs"
           />
         </div>
@@ -182,7 +186,7 @@ export function Pf2eStatBlock({ character, onRoll }: StatBlockViewProps) {
                 <RollChip
                   label={modStr}
                   expression={`1d20${modStr}`}
-                  onRoll={onRoll}
+                  onRoll={(expr) => rollWith(expr, `${strike.name} Strike`)}
                   className="text-xs"
                 />
                 {strike.traits.length > 0 && (
@@ -193,13 +197,16 @@ export function Pf2eStatBlock({ character, onRoll }: StatBlockViewProps) {
                     , <span className="font-semibold">Damage</span>{' '}
                     <ClickableRollText
                       text={strike.damage.join(' plus ')}
-                      onRoll={onRoll}
+                      onRoll={(expr) => rollWith(expr, `${strike.name} Damage`)}
                     />
                   </>
                 )}
                 {strike.description && (
                   <div className="text-gray-700 mt-0.5 pl-3 border-l-2 border-slate-300">
-                    <ClickableRollText text={strike.description} onRoll={onRoll} />
+                    <ClickableRollText
+                      text={strike.description}
+                      onRoll={(expr) => rollWith(expr, strike.name)}
+                    />
                   </div>
                 )}
               </div>
@@ -222,7 +229,10 @@ export function Pf2eStatBlock({ character, onRoll }: StatBlockViewProps) {
                   {action.actionCost}
                 </span>
               )}
-              <ClickableRollText text={action.description} onRoll={onRoll} />
+              <ClickableRollText
+                text={action.description}
+                onRoll={(expr) => rollWith(expr, action.name)}
+              />
             </p>
           ))}
         </div>
@@ -237,7 +247,10 @@ export function Pf2eStatBlock({ character, onRoll }: StatBlockViewProps) {
           {sb.passives.map((item, idx) => (
             <p key={`${item.name}-${idx}`} className="text-sm leading-relaxed">
               <span className="font-bold text-slate-900">{item.name}.</span>{' '}
-              <ClickableRollText text={item.description} onRoll={onRoll} />
+              <ClickableRollText
+                text={item.description}
+                onRoll={(expr) => rollWith(expr, item.name)}
+              />
             </p>
           ))}
         </div>
@@ -259,7 +272,7 @@ export function Pf2eStatBlock({ character, onRoll }: StatBlockViewProps) {
               <RollChip
                 label={`Attack ${formatMod(entry.attack)}`}
                 expression={`1d20${formatMod(entry.attack)}`}
-                onRoll={onRoll}
+                onRoll={(expr) => rollWith(expr, `${entry.name} Attack`)}
                 className="text-xs"
               />
             )}
@@ -276,7 +289,10 @@ export function Pf2eStatBlock({ character, onRoll }: StatBlockViewProps) {
               </summary>
               {spell.description && (
                 <div className="mt-1.5 text-gray-700 leading-relaxed">
-                  <ClickableRollText text={spell.description} onRoll={onRoll} />
+                  <ClickableRollText
+                    text={spell.description}
+                    onRoll={(expr) => rollWith(expr, spell.name)}
+                  />
                 </div>
               )}
             </details>
@@ -299,7 +315,10 @@ export function Pf2eStatBlock({ character, onRoll }: StatBlockViewProps) {
       {/* Public Notes / Lore */}
       {sb.publicNotes && (
         <div className="border-t border-slate-300 pt-2 text-xs text-gray-600 leading-relaxed">
-          <ClickableRollText text={sb.publicNotes} onRoll={onRoll} />
+          <ClickableRollText
+            text={sb.publicNotes}
+            onRoll={(expr) => rollWith(expr, 'Notes')}
+          />
         </div>
       )}
     </div>

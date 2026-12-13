@@ -1,0 +1,209 @@
+/*
+ * Decoupled, swappable theme token layer.
+ * Every theme sets CSS custom properties via `html[data-theme="<id>"]`.
+ * Removing or replacing this stylesheet has zero effect on app logic or layout.
+ */
+
+:root,
+[data-theme='parchment'] {
+  --t-canvas: #f3ede1;
+  --t-canvas-dot: rgba(120, 94, 62, 0.13);
+  --t-surface: #fdfbf7;
+  --t-surface-muted: #f4eee2;
+  --t-surface-hover: #ece3d2;
+  --t-border: #dfd4c0;
+  --t-border-strong: #cbbba0;
+  --t-text: #271f17;
+  --t-text-muted: #6c5d4b;
+  --t-accent: #8b2635;
+  --t-accent-hover: #711d29;
+  --t-accent-soft: #f7e9eb;
+  --t-accent-text: #8b2635;
+  --t-gold: #b47b26;
+  --t-gold-soft: #fbf3e1;
+  --t-round-bg: #261b14;
+  --t-round-text: #fdf7ec;
+  --t-round-accent: #e5b869;
+  --t-shelf-bg: rgba(255, 253, 248, 0.92);
+  --t-shelf-border: #dfd4c0;
+  --t-widget-bg: rgba(255, 253, 248, 0.95);
+  --t-font-display: 'Cinzel', Georgia, serif;
+}
+
+[data-theme='obsidian'] {
+  --t-canvas: #0e131d;
+  --t-canvas-dot: rgba(148, 163, 184, 0.12);
+  --t-surface: #171f2e;
+  --t-surface-muted: #1e283b;
+  --t-surface-hover: #26334a;
+  --t-border: #2c3a52;
+  --t-border-strong: #3e5070;
+  --t-text: #eef2f9;
+  --t-text-muted: #94a3b8;
+  --t-accent: #6366f1;
+  --t-accent-hover: #4f46e5;
+  --t-accent-soft: rgba(99, 102, 241, 0.18);
+  --t-accent-text: #a5b4fc;
+  --t-gold: #f59e0b;
+  --t-gold-soft: rgba(245, 158, 11, 0.16);
+  --t-round-bg: #273449;
+  --t-round-text: #f8fafc;
+  --t-round-accent: #fbbf24;
+  --t-shelf-bg: rgba(23, 31, 46, 0.9);
+  --t-shelf-border: #2c3a52;
+  --t-widget-bg: rgba(23, 31, 46, 0.96);
+  --t-font-display: 'Cinzel', Georgia, serif;
+}
+
+[data-theme='emerald'] {
+  --t-canvas: #ebf1ec;
+  --t-canvas-dot: rgba(30, 86, 49, 0.12);
+  --t-surface: #fafcfa;
+  --t-surface-muted: #eef4ef;
+  --t-surface-hover: #e1ece3;
+  --t-border: #cddccd;
+  --t-border-strong: #a9c3aa;
+  --t-text: #16261a;
+  --t-text-muted: #4b6550;
+  --t-accent: #1e5631;
+  --t-accent-hover: #154024;
+  --t-accent-soft: #e3f0e6;
+  --t-accent-text: #1e5631;
+  --t-gold: #a67c2e;
+  --t-gold-soft: #f7f0de;
+  --t-round-bg: #132a1b;
+  --t-round-text: #f3faf4;
+  --t-round-accent: #d9b56a;
+  --t-shelf-bg: rgba(250, 252, 250, 0.92);
+  --t-shelf-border: #cddccd;
+  --t-widget-bg: rgba(250, 252, 250, 0.96);
+  --t-font-display: 'Cinzel', Georgia, serif;
+}
+
+[data-theme='clean'] {
+  --t-canvas: #f3f4f6;
+  --t-canvas-dot: transparent;
+  --t-surface: #ffffff;
+  --t-surface-muted: #f9fafb;
+  --t-surface-hover: #f3f4f6;
+  --t-border: #e5e7eb;
+  --t-border-strong: #d1d5db;
+  --t-text: #111827;
+  --t-text-muted: #6b7280;
+  --t-accent: #4f46e5;
+  --t-accent-hover: #4338ca;
+  --t-accent-soft: #eef2ff;
+  --t-accent-text: #4338ca;
+  --t-gold: #d97706;
+  --t-gold-soft: #fef3c7;
+  --t-round-bg: #111827;
+  --t-round-text: #ffffff;
+  --t-round-accent: #93c5fd;
+  --t-shelf-bg: #ffffff;
+  --t-shelf-border: #e5e7eb;
+  --t-widget-bg: #ffffff;
+  --t-font-display: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+/* Semantic surface utility classes consumed by chrome & theme widgets */
+.t-canvas {
+  background-color: var(--t-canvas);
+  background-image: radial-gradient(var(--t-canvas-dot) 1px, transparent 1px);
+  background-size: 20px 20px;
+  color: var(--t-text);
+}
+
+.t-header {
+  background-color: var(--t-surface);
+  border-color: var(--t-border);
+  color: var(--t-text);
+}
+
+.t-panel {
+  background-color: var(--t-surface);
+  border-color: var(--t-border);
+  color: var(--t-text);
+}
+
+.t-panel-muted {
+  background-color: var(--t-surface-muted);
+  border-color: var(--t-border);
+}
+
+.t-shelf {
+  background-color: var(--t-shelf-bg);
+  border-color: var(--t-shelf-border);
+}
+
+.t-widget {
+  background-color: var(--t-widget-bg);
+  border-color: var(--t-border);
+  color: var(--t-text);
+}
+
+.t-nav {
+  background-color: var(--t-surface);
+  border-color: var(--t-border);
+}
+
+.t-round-pill {
+  background-color: var(--t-round-bg);
+  color: var(--t-round-text);
+}
+
+.t-round-accent {
+  color: var(--t-round-accent);
+}
+
+.t-btn-accent {
+  background-color: var(--t-accent);
+  color: #ffffff;
+}
+.t-btn-accent:hover {
+  background-color: var(--t-accent-hover);
+}
+
+.t-btn-soft {
+  background-color: var(--t-surface-muted);
+  color: var(--t-text);
+  border-color: var(--t-border);
+}
+.t-btn-soft:hover {
+  background-color: var(--t-surface-hover);
+}
+
+.t-accent-pill {
+  background-color: var(--t-accent-soft);
+  color: var(--t-accent-text);
+}
+
+.t-font-display {
+  font-family: var(--t-font-display);
+}
+
+/* Dark theme readability adjustments for standard light-authored chrome internals */
+[data-theme='obsidian'] .t-panel input[type='text'],
+[data-theme='obsidian'] .t-panel input[type='search'],
+[data-theme='obsidian'] .t-panel select,
+[data-theme='obsidian'] .t-panel textarea {
+  background-color: #0f172a;
+  border-color: #334155;
+  color: #f1f5f9;
+}
+
+[data-theme='obsidian'] .t-panel .t-row-surface {
+  background-color: #1e283b;
+  border-color: #2c3a52;
+  color: #f1f5f9;
+}
+[data-theme='obsidian'] .t-panel .t-row-surface:hover {
+  background-color: #26334a;
+  border-color: #3e5070;
+}
+
+[data-theme='obsidian'] .t-text-primary {
+  color: #f1f5f9;
+}
+[data-theme='obsidian'] .t-text-secondary {
+  color: #94a3b8;
+}

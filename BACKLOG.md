@@ -2,14 +2,15 @@
 
 Tracked follow-up improvements and feature ideas to tackle iteratively.
 
+## Completed
+
+- [x] **Reorganize UI & Action Buttons (Mobile-First + Dockable Inspector)**:
+  - Replaced the flat bottom toolbar and blocking `NotesModal` with `TopHeader`, floating contextual `SelectionActionBar` (mutually exclusive zone actions for Shelf / My Library / Reference), non-blocking dockable `DetailsInspector` (double-click to open everywhere, live single-click sync, Follow Active Turn, touch-friendly Appearance controls), `ShortcutsModal` (`?`), compact mobile card rows with `⋮⋮` drag handles, `MobileBottomNav`, and a decoupled swappable theme & widget layer (`src/theme/`).
+- [x] **Named Roll Labels in Combat Log**:
+  - Skill, save, ability, attack, strike, action, and spell rolls pass descriptive labels (e.g., `"Goblin 1 — Stealth (1d20+6)"`) into `executeRollExpression`.
+
 ## High Priority — UI & Ergonomics
 
-- **Reorganize UI & Action Buttons**:
-  - Separate global encounter controls (`Roll Initiatives!`, `Next Turn`, `Last Turn`, `Hide HP`, `Clear All Data`), shelf-card contextual actions (`Remove`, `Copy`, `Add Status`, `Clear Statuses`, `Notes`, `Save to Library`), and compendium/reference actions so actions live visually closer to the context they affect instead of a single flat toolbar below the shelf.
-  - Consider a cleaner top/bottom command bar and an inline selection bar or inspector header that clearly shows what is currently focused (e.g., *"2 Shelf cards selected"* vs. *"1 Reference entry selected"*).
-  - Add a keyboard shortcuts cheat-sheet (`?`) popover.
-- **Named Roll Labels in Combat Log**:
-  - Pass skill/save/attack/spell names (e.g., `"Goblin 1 — Stealth (1d20+6)"`) into `executeRollExpression` so the combat log shows *what* was rolled, not just the raw dice formula.
 - **Polish Compendium Drawer**:
   - Clean up tab strip overflow styling when many packs are present (or switch to a compact source picker).
   - Deduplicate or visually indicate when an entry in `All Sources` already exists in `My Library`.

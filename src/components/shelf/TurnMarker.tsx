@@ -1,5 +1,6 @@
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { GripVertical } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { TURN_MARKER_ID } from '../../domain/types';
 
@@ -39,51 +40,74 @@ export function TurnMarker({ turnNumber, onChangeTurn }: TurnMarkerProps) {
       style={style}
       data-testid="turn-marker"
       {...attributes}
-      {...listeners}
-      className={`flex items-end h-64 cursor-grab active:cursor-grabbing ${
-        isDragging ? 'opacity-50' : ''
-      }`}
+      className={`w-full sm:w-auto ${isDragging ? 'opacity-50 z-30' : ''}`}
     >
-      <div className="w-4 h-full bg-gray-950 rounded-l-lg" />
-      <div className="bg-gray-950 text-white p-2.5 rounded-r-lg shadow-lg min-w-16 text-center">
-        <div className="text-xs font-semibold uppercase text-white/80 select-none">
-          Turn
+      {/* Desktop Vertical Marker */}
+      <div
+        {...listeners}
+        className="hidden sm:flex items-end h-64 cursor-grab active:cursor-grabbing"
+      >
+        <div className="t-round-pill w-4 h-full rounded-l-lg" />
+        <div className="t-round-pill p-2.5 rounded-r-lg shadow-lg min-w-16 text-center">
+          <div className="t-round-accent t-font-display text-xs font-semibold uppercase select-none">
+            Turn
+          </div>
+          {editing ? (
+            <input
+              type="text"
+              aria-label="Turn number"
+              autoFocus
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onBlur={commit}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  commit();
+                } else if (e.key === 'Escape') {
+                  setEditing(false);
+                  setDraft(String(turnNumber));
+                }
+              }}
+              onClick={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
+              className="w-10 text-2xl font-mono text-center bg-gray-800 rounded outline-none ring-1 ring-white/70"
+            />
+          ) : (
+            <span
+              role="button"
+              tabIndex={0}
+              aria-label="Edit turn number"
+              onClick={(e) => {
+                e.stopPropagation();
+                setEditing(true);
+              }}
+              className="text-2xl font-mono cursor-text px-1 rounded hover:bg-white/10"
+            >
+              {turnNumber}
+            </span>
+          )}
         </div>
-        {editing ? (
-          <input
-            type="text"
-            aria-label="Turn number"
-            autoFocus
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={commit}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                commit();
-              } else if (e.key === 'Escape') {
-                setEditing(false);
-                setDraft(String(turnNumber));
-              }
-            }}
-            onClick={(e) => e.stopPropagation()}
-            onPointerDown={(e) => e.stopPropagation()}
-            className="w-10 text-2xl font-mono text-center bg-gray-800 rounded outline-none ring-1 ring-white/70"
-          />
-        ) : (
-          <span
-            role="button"
-            tabIndex={0}
-            aria-label="Edit turn number"
-            onClick={(e) => {
-              e.stopPropagation();
-              setEditing(true);
-            }}
-            className="text-2xl font-mono cursor-text px-1 rounded hover:bg-white/10"
+      </div>
+
+      {/* Mobile Horizontal Divider */}
+      <div className="t-round-pill flex sm:hidden items-center justify-between rounded-xl px-3 py-2 shadow-sm">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            aria-label="Drag to reorder round marker"
+            {...listeners}
+            className="touch-none opacity-70 hover:opacity-100 p-1 -ml-1 cursor-grab active:cursor-grabbing"
           >
-            {turnNumber}
+            <GripVertical className="w-4 h-4" />
+          </button>
+          <span className="t-round-accent t-font-display text-xs font-bold uppercase tracking-wider">
+            End / Start of Round
           </span>
-        )}
+        </div>
+        <span className="font-mono text-sm font-bold bg-white/15 px-2.5 py-0.5 rounded-md">
+          Round {turnNumber}
+        </span>
       </div>
     </div>
   );

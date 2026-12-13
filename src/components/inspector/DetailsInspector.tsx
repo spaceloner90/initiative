@@ -1,0 +1,489 @@
+import {
+  BookmarkPlus,
+  ChevronDown,
+  ChevronRight,
+  Lock,
+  Palette,
+  Pencil,
+  Plus,
+  Radio,
+  X,
+} from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { parseChallengeOrDefault } from '../../domain/challenge';
+import {
+  COLOR_PALETTE,
+  TURN_MARKER_ID,
+  type CharacterData,
+} from '../../domain/types';
+import { useTrackerStore } from '../../state/useTrackerStore';
+import { saveImageBlob } from '../../storage/imageStore';
+import { ClickableRollText } from '../../systems/ClickableRollText';
+import { getGameSystem } from '../../systems/registry';
+import { SmartPortrait } from '../common/SmartPortrait';
+
+function getActiveTurnCharacter(
+  shelfOrder: string[],
+  characters: Record<string, CharacterData>,
+): CharacterData | undefined {
+  const markerIdx = shelfOrder.indexOf(TURN_MARKER_ID);
+  const orderedIds =
+    markerIdx >= 0
+      ? [...shelfOrder.slice(markerIdx + 1), ...shelfOrder.slice(0, markerIdx)]
+      : shelfOrder;
+
+  for (const id of orderedIds) {
+    if (id !== TURN_MARKER_ID && characters[id]) {
+      return characters[id];
+    }
+  }
+  return undefined;
+}
+
+export function DetailsInspector() {
+  const isInspectorOpen = useTrackerStore((s) => s.isInspectorOpen);
+  const mobileActiveTab = useTrackerStore((s) => s.mobileActiveTab);
+  const followActiveTurn = useTrackerStore((s) => s.followActiveTurn);
+  const selectedIds = useTrackerStore((s) => s.selectedIds);
+  const selectedZone = useTrackerStore((s) => s.selectedZone);
+  const characters = useTrackerStore((s) => s.characters);
+  const shelfOrder = useTrackerStore((s) => s.shelfOrder);
+  const previewReference = useTrackerStore((s) => s.previewReference);
+
+  const closeInspector = useTrackerStore((s) => s.closeInspector);
+  const toggleFollowActiveTurn = useTrackerStore((s) => s.toggleFollowActiveTurn);
+  const updateCharacterFields = useTrackerStore((s) => s.updateCharacterFields);
+  const updateSelectedNotesAndChallenge = useTrackerStore(
+    (s) => s.updateSelectedNotesAndChallenge,
+  );
+  const spawnEntryToShelf = useTrackerStore((s) => s.spawnEntryToShelf);
+  const copyEntryToLibrary = useTrackerStore((s) => s.copyEntryToLibrary);
+  const executeRollExpression = useTrackerStore((s) => s.executeRollExpression);
+  const applyColorToSelected = useTrackerStore((s) => s.applyColorToSelected);
+  const applyImageUrlToSelected = useTrackerStore((s) => s.applyImageUrlToSelected);
+  const applyImageFileToSelected = useTrackerStore((s) => s.applyImageFileToSelected);
+
+  const [isEditing, setIsEditing] = useState(false);
+  const [notesDraft, setNotesDraft] = useState('');
+  const [challengeDraft, setChallengeDraft] = useState('');
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const [imageUrlDraft, setImageUrlDraft] = useState('');
+
+  const activeTurnChar = useMemo(
+    () => getActiveTurnCharacter(shelfOrder, characters),
+    [shelfOrder, characters],
+  );
+
+  // Determine inspected character: explicit selection wins; otherwise active turn creature
+  let primary: CharacterData | undefined;
+  let isReadOnlyRef = false;
+  let isFollowingTurn = false;
+  let refPackName = '';
+
+  if (selectedZone === 'reference' && previewReference) {
+    primary = previewReference.entry;
+    isReadOnlyRef = true;
+    refPackName = previewReference.packName;
+  } else if (selectedIds.length > 0 && characters[selectedIds[0]]) {
+    primary = characters[selectedIds[0]];
+  } else if (followActiveTurn && activeTurnChar) {
+    primary = activeTurnChar;
+    isFollowingTurn = true;
+  }
+
+  const primaryId = primary?.id;
+
+  useEffect(() => {
+    setIsEditing(false);
+    setAppearanceOpen(false);
+    setImageUrlDraft('');
+    if (primary) {
+      setNotesDraft(primary.notes);
+      setChallengeDraft(primary.challenge.label);
+    }
+  }, [primaryId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const desktopVisible = isInspectorOpen;
+  const mobileVisible = mobileActiveTab === 'details';
+
+  const containerVisibilityClass = `${mobileVisible ? 'flex' : 'hidden'} ${
+    desktopVisible ? 'lg:flex' : 'lg:hidden'
+  }`;
+
+  const handleSaveNotes = () => {
+    if (!primary || isReadOnlyRef) return;
+    if (selectedIds.length > 0 && selectedIds.includes(primary.id)) {
+      updateSelectedNotesAndChallenge(notesDraft, challengeDraft);
+    } else {
+      updateCharacterFields(primary.id, {
+        notes: notesDraft,
+        challenge: parseChallengeOrDefault(challengeDraft, {
+          label: challengeDraft.trim(),
+          numeric: Number.NaN,
+        }),
+      });
+    }
+    setIsEditing(false);
+  };
+
+  const handleApplyColor = async (color: string) => {
+    if (!primary || isReadOnlyRef) return;
+    if (selectedIds.length > 0 && selectedIds.includes(primary.id)) {
+      await applyColorToSelected(color);
+    } else {
+      updateCharacterFields(primary.id, { bgColor: color, bgImageKey: '' });
+    }
+  };
+
+  const handleApplyImageUrl = () => {
+    if (!primary || isReadOnlyRef || !imageUrlDraft.trim()) return;
+    if (selectedIds.length > 0 && selectedIds.includes(primary.id)) {
+      applyImageUrlToSelected(imageUrlDraft);
+    } else {
+      updateCharacterFields(primary.id, { bgImageKey: imageUrlDraft.trim() });
+    }
+    setImageUrlDraft('');
+  };
+
+  const handleUploadImage = async (file: File) => {
+    if (!primary || isReadOnlyRef) return;
+    if (selectedIds.length > 0 && selectedIds.includes(primary.id)) {
+      await applyImageFileToSelected(file);
+    } else {
+      const imageKey = await saveImageBlob(file);
+      updateCharacterFields(primary.id, { bgImageKey: imageKey });
+    }
+  };
+
+  const extraCount =
+    !isReadOnlyRef && !isFollowingTurn && selectedIds.length > 1
+      ? selectedIds.length - 1
+      : 0;
+
+  return (
+    <aside
+      aria-label="Character Details Inspector"
+      data-testid="details-inspector"
+      className={`${containerVisibilityClass} t-panel flex-col w-full lg:w-[400px] xl:w-[440px] flex-shrink-0 h-full lg:border-r shadow-lg z-20 overflow-hidden transition-colors`}
+    >
+      {/* Top Bar */}
+      <div className="t-panel-muted px-4 py-3 border-b flex items-center justify-between gap-2 flex-shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <h2 className="t-font-display text-sm font-bold uppercase tracking-wider">
+            Details
+          </h2>
+          <button
+            type="button"
+            onClick={toggleFollowActiveTurn}
+            aria-pressed={followActiveTurn}
+            title="Automatically show the active turn's combatant when no card is selected"
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
+              followActiveTurn
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                : 'bg-white text-gray-500 border-gray-300 hover:text-gray-700'
+            }`}
+          >
+            <Radio className="w-3 h-3" />
+            Follow Turn
+          </button>
+        </div>
+
+        <button
+          type="button"
+          aria-label="Close Details Inspector"
+          onClick={closeInspector}
+          className="hidden lg:inline-flex items-center justify-center w-8 h-8 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-200 transition-colors cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {!primary ? (
+        <div className="flex-1 flex flex-col items-center justify-center text-center p-8 text-gray-500 space-y-2">
+          <p className="text-sm font-semibold text-gray-700">No character selected</p>
+          <p className="text-xs max-w-xs leading-relaxed">
+            Click or double-click any card on the Initiative Shelf, My Library, or a
+            Reference Pack to view its stat block, spells, and notes here.
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* Subject Header */}
+          <div className="t-panel px-4 py-3 border-b space-y-2.5 flex-shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              {primary.bgImageKey && (
+                <SmartPortrait
+                  imageKey={primary.bgImageKey}
+                  alt={primary.name || 'Monster portrait'}
+                  optimizeWidth={128}
+                  className={`w-12 h-12 rounded-lg flex-shrink-0 shadow border border-gray-200 ${primary.bgColor}`}
+                />
+              )}
+              <div className="min-w-0 flex-1">
+                <h3 className="t-font-display t-text-primary text-lg font-bold text-gray-900 truncate">
+                  {primary.name || 'Unnamed Character'}
+                  {extraCount > 0 ? ` (+${extraCount} others)` : ''}
+                </h3>
+                <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                  <span
+                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase ${getGameSystem(primary.system).badgeClass}`}
+                  >
+                    {getGameSystem(primary.system).label}
+                  </span>
+                  {isReadOnlyRef && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 border border-gray-200">
+                      <Lock className="w-3 h-3" />
+                      {refPackName}
+                    </span>
+                  )}
+                  {isFollowingTurn && (
+                    <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                      Active Turn
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Subject Actions */}
+            <div className="flex items-center gap-2 flex-wrap">
+              {isReadOnlyRef ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => spawnEntryToShelf(primary!)}
+                    className="inline-flex items-center gap-1 bg-green-600 hover:bg-green-700 text-white text-xs font-bold py-1.5 px-3 rounded-lg shadow-xs cursor-pointer transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add to Shelf
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => copyEntryToLibrary(primary!)}
+                    className="inline-flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-1.5 px-3 rounded-lg shadow-xs cursor-pointer transition-colors"
+                  >
+                    <BookmarkPlus className="w-3.5 h-3.5" />
+                    Save to Library
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isEditing) {
+                        handleSaveNotes();
+                      } else {
+                        setNotesDraft(primary!.notes);
+                        setChallengeDraft(primary!.challenge.label);
+                        setIsEditing(true);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold py-1.5 px-3 rounded-lg shadow-xs cursor-pointer transition-colors"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    {isEditing ? 'Save Notes' : 'Edit Notes'}
+                  </button>
+                  {isEditing && (
+                    <button
+                      type="button"
+                      onClick={() => setIsEditing(false)}
+                      className="bg-gray-200 hover:bg-gray-300 text-gray-800 text-xs font-semibold py-1.5 px-3 rounded-lg cursor-pointer transition-colors"
+                    >
+                      Cancel
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    aria-expanded={appearanceOpen}
+                    onClick={() => setAppearanceOpen((o) => !o)}
+                    className="inline-flex items-center gap-1 bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-semibold py-1.5 px-3 rounded-lg cursor-pointer transition-colors ml-auto"
+                  >
+                    <Palette className="w-3.5 h-3.5" />
+                    Appearance
+                    {appearanceOpen ? (
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    ) : (
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                </>
+              )}
+            </div>
+
+            {/* Collapsible Touch-Friendly Appearance Controls (no right-click needed!) */}
+            {!isReadOnlyRef && appearanceOpen && (
+              <div className="p-3 bg-gray-50 rounded-lg border border-gray-200 space-y-2.5">
+                <div>
+                  <label
+                    htmlFor="inspector-image-url"
+                    className="block text-[11px] font-semibold text-gray-700 mb-1"
+                  >
+                    Image URL
+                  </label>
+                  <div className="flex">
+                    <input
+                      id="inspector-image-url"
+                      type="text"
+                      value={imageUrlDraft}
+                      onChange={(e) => setImageUrlDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleApplyImageUrl();
+                        }
+                      }}
+                      placeholder="https://..."
+                      className="flex-1 min-w-0 text-xs px-2 py-1.5 bg-white border border-gray-300 rounded-l-md focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleApplyImageUrl}
+                      className="px-3 py-1.5 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-r-md cursor-pointer"
+                    >
+                      Apply
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="inspector-image-upload"
+                    className="block text-[11px] font-semibold text-gray-700 mb-1"
+                  >
+                    Upload Portrait Image
+                  </label>
+                  <input
+                    id="inspector-image-upload"
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) {
+                        void handleUploadImage(file);
+                      }
+                    }}
+                    className="block w-full text-xs text-gray-600 file:mr-2 file:py-1 file:px-2.5 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-violet-50 file:text-violet-700 hover:file:bg-violet-100 cursor-pointer"
+                  />
+                </div>
+
+                <div>
+                  <span className="block text-[11px] font-semibold text-gray-700 mb-1.5">
+                    Card Color (clears image)
+                  </span>
+                  <div className="grid grid-cols-9 gap-1.5">
+                    {COLOR_PALETTE.map((color) => (
+                      <button
+                        key={color}
+                        type="button"
+                        aria-label={`Set card color ${color}`}
+                        onClick={() => void handleApplyColor(color)}
+                        className={`w-6 h-6 rounded-full ${color} border-2 border-white shadow hover:scale-110 transition-transform cursor-pointer`}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Scrollable Stat Block & Notes Body */}
+          <div className="flex-1 overflow-y-auto p-4 pb-24 lg:pb-6 space-y-4">
+            {isEditing && !isReadOnlyRef ? (
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="notes-challenge-input"
+                    className="text-xs font-semibold text-gray-700 whitespace-nowrap"
+                  >
+                    CR / Level:
+                  </label>
+                  <input
+                    id="notes-challenge-input"
+                    type="text"
+                    value={challengeDraft}
+                    onChange={(e) => setChallengeDraft(e.target.value)}
+                    placeholder="e.g. 1/4, 5, -1"
+                    className="flex-1 px-2.5 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label
+                    htmlFor="notes-textarea"
+                    className="text-xs font-medium text-gray-500"
+                  >
+                    GM Notes (dice formulas like 2d6+4 or +5 become clickable in view mode)
+                  </label>
+                  <textarea
+                    id="notes-textarea"
+                    autoFocus
+                    rows={10}
+                    value={notesDraft}
+                    onChange={(e) => setNotesDraft(e.target.value)}
+                    className="w-full p-3 border border-gray-300 rounded-md font-sans text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    placeholder="Write tactics, loot, spell slots, or custom attacks..."
+                  />
+                </div>
+              </div>
+            ) : (
+              <>
+                {primary.statBlock ? (
+                  <>
+                    {(() => {
+                      const StatBlockComponent = getGameSystem(primary.system).StatBlockView;
+                      return (
+                        <StatBlockComponent
+                          character={primary}
+                          onRoll={(expr, label) =>
+                            executeRollExpression(expr, true, label)
+                          }
+                        />
+                      );
+                    })()}
+                    {primary.notes.trim() && (
+                      <div className="p-3.5 rounded-lg border border-blue-200 bg-blue-50/50 space-y-1">
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-blue-800">
+                          GM Notes
+                        </h4>
+                        <div className="text-sm text-gray-800 whitespace-pre-wrap">
+                          <ClickableRollText
+                            text={primary.notes}
+                            onRoll={(expr) =>
+                              executeRollExpression(
+                                expr,
+                                true,
+                                `${primary!.name || 'Character'} — Notes`,
+                              )
+                            }
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="p-4 rounded-lg border border-gray-200 bg-gray-50">
+                    {(() => {
+                      const StatBlockComponent = getGameSystem(primary.system).StatBlockView;
+                      return (
+                        <StatBlockComponent
+                          character={primary}
+                          onRoll={(expr, label) =>
+                            executeRollExpression(
+                              expr,
+                              true,
+                              label ?? `${primary!.name || 'Character'} — Notes`,
+                            )
+                          }
+                        />
+                      );
+                    })()}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </>
+      )}
+    </aside>
+  );
+}

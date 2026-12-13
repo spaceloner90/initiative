@@ -13,6 +13,7 @@ import type {
   CompendiumPackMeta,
   ContainerZone,
   LogEntry,
+  MobileTab,
 } from '../domain/types';
 import { TURN_MARKER_ID } from '../domain/types';
 import {
@@ -32,7 +33,12 @@ import {
 import { importCompendiumFromJson } from '../storage/importExport';
 import { createDefaultScene } from './defaultScene';
 
-export type ActiveModal = 'none' | 'status' | 'notes' | 'compendiumData' | 'dice3d';
+export type ActiveModal =
+  | 'none'
+  | 'status'
+  | 'compendiumData'
+  | 'dice3d'
+  | 'shortcuts';
 export type CompendiumSearchScope = 'tab' | 'all';
 export type CompendiumSort = 'name' | 'cr-asc' | 'cr-desc';
 
@@ -91,8 +97,11 @@ export interface TrackerState {
   selectedReferences: Record<string, { entry: CharacterData; packName: string }>;
 
   isHpHidden: boolean;
+  isInspectorOpen: boolean;
+  followActiveTurn: boolean;
   isCompendiumOpen: boolean;
   isLogOpen: boolean;
+  mobileActiveTab: MobileTab;
   zoom: number;
 
   // Compendium & Reference Packs (read-only, in-memory)
@@ -167,13 +176,22 @@ export interface TrackerState {
 
   // Dice & Log
   addLog: (entry: Omit<LogEntry, 'id' | 'timestamp'>) => void;
-  executeRollExpression: (expression: string, openLog?: boolean) => void;
+  executeRollExpression: (
+    expression: string,
+    openLog?: boolean,
+    label?: string,
+  ) => void;
 
   // UI controls
   toggleHpHidden: () => void;
+  toggleInspector: () => void;
+  openInspector: () => void;
+  closeInspector: () => void;
+  toggleFollowActiveTurn: () => void;
   toggleCompendium: () => void;
   toggleLog: () => void;
   openLog: () => void;
+  setMobileActiveTab: (tab: MobileTab) => void;
   setActiveModal: (modal: ActiveModal) => void;
   setContextMenu: (pos: { x: number; y: number } | null) => void;
   zoomIn: () => void;
@@ -193,8 +211,11 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
   selectedReferences: {},
 
   isHpHidden: false,
+  isInspectorOpen: false,
+  followActiveTurn: true,
   isCompendiumOpen: false,
   isLogOpen: false,
+  mobileActiveTab: 'tracker',
   zoom: 1,
 
   activeCompendiumTab: 'library',
@@ -436,9 +457,19 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
         state.selectedIds.length === 1 &&
         state.selectedIds[0] === id
       ) {
-        return { selectedIds: [], selectedZone: null, selectedReferences: {} };
+        return {
+          selectedIds: [],
+          selectedZone: null,
+          selectedReferences: {},
+          previewReference: null,
+        };
       }
-      return { selectedIds: [id], selectedZone: zone, selectedReferences: {} };
+      return {
+        selectedIds: [id],
+        selectedZone: zone,
+        selectedReferences: {},
+        previewReference: null,
+      };
     });
   },
 
@@ -460,6 +491,7 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
           selectedIds: nextIds,
           selectedZone: nextIds.length > 0 ? 'reference' : null,
           selectedReferences: nextRefs,
+          previewReference: nextIds.length > 0 ? nextRefs[nextIds[0]] ?? null : null,
         };
       }
 
@@ -468,13 +500,20 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
         state.selectedIds.length === 1 &&
         state.selectedIds[0] === id
       ) {
-        return { selectedIds: [], selectedZone: null, selectedReferences: {} };
+        return {
+          selectedIds: [],
+          selectedZone: null,
+          selectedReferences: {},
+          previewReference: null,
+        };
       }
 
+      const refObj = { entry, packName };
       return {
         selectedIds: [id],
         selectedZone: 'reference',
-        selectedReferences: { [id]: { entry, packName } },
+        selectedReferences: { [id]: refObj },
+        previewReference: refObj,
       };
     });
   },
@@ -836,15 +875,24 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
 
   openNotesForSelection: () => {
     const state = get();
-    if (state.selectedIds.length === 0 || !state.selectedZone) return;
-    if (state.selectedZone === 'reference') {
-      const ref = state.selectedReferences[state.selectedIds[0]];
-      if (ref) {
-        set({ previewReference: ref, activeModal: 'notes' });
-      }
+    if (state.selectedIds.length === 0 || !state.selectedZone) {
+      set({ isInspectorOpen: true, mobileActiveTab: 'details' });
       return;
     }
-    set({ previewReference: null, activeModal: 'notes' });
+    if (state.selectedZone === 'reference') {
+      const ref = state.selectedReferences[state.selectedIds[0]];
+      set({
+        previewReference: ref ?? null,
+        isInspectorOpen: true,
+        mobileActiveTab: 'details',
+      });
+      return;
+    }
+    set({
+      previewReference: null,
+      isInspectorOpen: true,
+      mobileActiveTab: 'details',
+    });
   },
 
   updateCharacterFields: (id, patch) => {
@@ -1106,9 +1154,14 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
   },
 
   openReferencePreview: (entry, packName) => {
+    const refObj = { entry, packName };
     set({
-      previewReference: { entry, packName },
-      activeModal: 'notes',
+      selectedIds: [entry.id],
+      selectedZone: 'reference',
+      selectedReferences: { [entry.id]: refObj },
+      previewReference: refObj,
+      isInspectorOpen: true,
+      mobileActiveTab: 'details',
     });
   },
 
@@ -1163,15 +1216,16 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
     scheduleMetaPersist(get);
   },
 
-  executeRollExpression: (expression, openLog = true) => {
+  executeRollExpression: (expression, openLog = true, label?: string) => {
     try {
       const result = evaluateDiceExpression(expression);
       get().addLog({
         kind: 'roll',
-        message: `Rolled ${result.expression}`,
+        message: label ? `${label} (${result.expression})` : `Rolled ${result.expression}`,
         roll: {
           expression: result.expression,
           total: result.total,
+          label,
           breakdown: result.breakdownText || undefined,
         },
       });
@@ -1197,6 +1251,25 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
     scheduleMetaPersist(get);
   },
 
+  toggleInspector: () => {
+    set((s) => ({ isInspectorOpen: !s.isInspectorOpen }));
+  },
+
+  openInspector: () => {
+    set({ isInspectorOpen: true, mobileActiveTab: 'details' });
+  },
+
+  closeInspector: () => {
+    set((s) => ({
+      isInspectorOpen: false,
+      mobileActiveTab: s.mobileActiveTab === 'details' ? 'tracker' : s.mobileActiveTab,
+    }));
+  },
+
+  toggleFollowActiveTurn: () => {
+    set((s) => ({ followActiveTurn: !s.followActiveTurn }));
+  },
+
   toggleCompendium: () => {
     set((s) => ({ isCompendiumOpen: !s.isCompendiumOpen }));
   },
@@ -1213,11 +1286,9 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
     }
   },
 
-  setActiveModal: (modal) =>
-    set((s) => ({
-      activeModal: modal,
-      previewReference: modal === 'notes' ? s.previewReference : null,
-    })),
+  setMobileActiveTab: (tab) => set({ mobileActiveTab: tab }),
+
+  setActiveModal: (modal) => set({ activeModal: modal }),
 
   setContextMenu: (pos) => set({ contextMenu: pos }),
 

@@ -1,5 +1,5 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { BookmarkPlus, Download, Loader2, Lock, Plus } from 'lucide-react';
+import { BookmarkPlus, Download, Loader2, Lock, Plus, X } from 'lucide-react';
 import { useMemo, useRef } from 'react';
 import { matchesChallengeFilter } from '../../domain/challenge';
 import type { CharacterData } from '../../domain/types';
@@ -23,9 +23,9 @@ function CompendiumRow({
   isScrolling,
   showSourceBadge,
   onSelect,
+  onInspect,
   onAddToShelf,
   onCopyToLibrary,
-  onOpenNotes,
   onContextMenu,
 }: {
   item: DisplayItem;
@@ -33,9 +33,9 @@ function CompendiumRow({
   isScrolling: boolean;
   showSourceBadge: boolean;
   onSelect: (item: DisplayItem, shiftKey: boolean) => void;
+  onInspect: (item: DisplayItem) => void;
   onAddToShelf: (entry: CharacterData) => void;
   onCopyToLibrary: (entry: CharacterData) => void;
-  onOpenNotes: (item: DisplayItem) => void;
   onContextMenu: (id: string, x: number, y: number) => void;
 }) {
   const { entry, isReadOnly, sourceLabel } = item;
@@ -43,17 +43,23 @@ function CompendiumRow({
 
   return (
     <div
-      onClick={(e) => onSelect(item, e.shiftKey)}
-      onDoubleClick={() => onAddToShelf(entry)}
+      onClick={(e) => {
+        if (e.detail >= 2) return;
+        onSelect(item, e.shiftKey);
+      }}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        onInspect(item);
+      }}
       onContextMenu={(e) => {
         if (isReadOnly) return;
         e.preventDefault();
         onContextMenu(entry.id, e.clientX, e.clientY);
       }}
-      className={`group flex items-center gap-2 p-2 rounded-lg border cursor-pointer transition-colors select-none ${
+      className={`group flex items-center gap-2.5 p-2 rounded-lg border cursor-pointer transition-colors select-none min-h-[58px] ${
         isSelected
-          ? 'bg-blue-50 border-blue-500 ring-2 ring-blue-400/50 shadow-sm'
-          : 'bg-white border-gray-200 hover:border-gray-300 hover:bg-gray-50'
+          ? 'bg-blue-50 border-blue-500 ring-2 ring-blue-400/50 shadow-sm text-gray-900'
+          : 't-row-surface bg-white border-gray-200 hover:border-gray-300 hover:bg-gray-50'
       }`}
     >
       {/* Lazy, scroll-guarded, cached portrait thumbnail */}
@@ -62,7 +68,7 @@ function CompendiumRow({
         alt={entry.name || 'Monster portrait'}
         optimizeWidth={96}
         deferLoad={isScrolling}
-        className={`w-9 h-9 rounded-md flex-shrink-0 shadow-inner ${entry.bgColor}`}
+        className={`w-10 h-10 rounded-md flex-shrink-0 shadow-inner ${entry.bgColor}`}
         fallback={
           <div className="w-full h-full flex items-center justify-center text-white text-xs font-bold">
             {entry.name.slice(0, 2).toUpperCase() || '?'}
@@ -73,7 +79,7 @@ function CompendiumRow({
       {/* Meta */}
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1">
-          <span className="font-semibold text-sm text-gray-900 truncate">
+          <span className="font-semibold text-sm truncate">
             {entry.name || 'Unnamed'}
           </span>
           <span
@@ -82,7 +88,7 @@ function CompendiumRow({
             {systemPlugin.label}
           </span>
         </div>
-        <div className="text-[11px] text-gray-600 flex items-center gap-1.5 mt-0.5 flex-wrap">
+        <div className="text-[11px] opacity-75 flex items-center gap-1.5 mt-0.5 flex-wrap">
           <span>HP {entry.totalHp}</span>
           {entry.ac !== undefined && <span>AC {entry.ac}</span>}
           {entry.challenge.label && (
@@ -104,22 +110,8 @@ function CompendiumRow({
         </div>
       </div>
 
-      {/* Quick actions */}
+      {/* Quick actions (touch-friendly targets) */}
       <div className="flex items-center gap-1 flex-shrink-0">
-        {(entry.statBlock || entry.notes) && (
-          <button
-            type="button"
-            title="View Stat Block / Notes"
-            aria-label={`View stat block for ${entry.name}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpenNotes(item);
-            }}
-            className="p-1 text-sm rounded hover:bg-gray-200 cursor-pointer"
-          >
-            📝
-          </button>
-        )}
         {isReadOnly && (
           <button
             type="button"
@@ -129,7 +121,8 @@ function CompendiumRow({
               e.stopPropagation();
               onCopyToLibrary(entry);
             }}
-            className="p-1 rounded text-indigo-600 hover:bg-indigo-100 transition-colors cursor-pointer"
+            onDoubleClick={(e) => e.stopPropagation()}
+            className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-indigo-600 hover:bg-indigo-100 transition-colors cursor-pointer"
           >
             <BookmarkPlus className="w-4 h-4" />
           </button>
@@ -142,7 +135,8 @@ function CompendiumRow({
             e.stopPropagation();
             onAddToShelf(entry);
           }}
-          className="p-1 rounded bg-green-600 hover:bg-green-700 text-white transition-colors cursor-pointer"
+          onDoubleClick={(e) => e.stopPropagation()}
+          className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-green-600 hover:bg-green-700 text-white transition-colors cursor-pointer"
         >
           <Plus className="w-4 h-4" />
         </button>
@@ -170,6 +164,7 @@ function sortItems(items: DisplayItem[], sort: CompendiumSort): DisplayItem[] {
 
 export function CompendiumDrawer() {
   const isOpen = useTrackerStore((s) => s.isCompendiumOpen);
+  const mobileActiveTab = useTrackerStore((s) => s.mobileActiveTab);
   const toggleCompendium = useTrackerStore((s) => s.toggleCompendium);
   const compendiumOrder = useTrackerStore((s) => s.compendiumOrder);
   const characters = useTrackerStore((s) => s.characters);
@@ -194,6 +189,8 @@ export function CompendiumDrawer() {
   const setMaxChallenge = useTrackerStore((s) => s.setMaxChallenge);
   const selectCard = useTrackerStore((s) => s.selectCard);
   const selectReferenceCard = useTrackerStore((s) => s.selectReferenceCard);
+  const setSelection = useTrackerStore((s) => s.setSelection);
+  const openInspector = useTrackerStore((s) => s.openInspector);
   const spawnEntryToShelf = useTrackerStore((s) => s.spawnEntryToShelf);
   const copyEntryToLibrary = useTrackerStore((s) => s.copyEntryToLibrary);
   const importReferencePackToLibrary = useTrackerStore(
@@ -298,42 +295,30 @@ export function CompendiumDrawer() {
     }
   };
 
-  const handleOpenNotes = (item: DisplayItem) => {
+  const handleInspectItem = (item: DisplayItem) => {
     if (item.isReadOnly) {
-      selectReferenceCard(item.entry, item.sourceLabel, false);
       openReferencePreview(item.entry, item.sourceLabel);
     } else {
-      selectCard(item.entry.id, 'compendium', false);
-      setActiveModal('notes');
+      setSelection([item.entry.id], 'compendium');
+      openInspector();
     }
   };
+
+  const containerVisibilityClass = `${mobileActiveTab === 'compendium' ? 'flex' : 'hidden'} ${
+    isOpen ? 'lg:flex' : 'lg:hidden'
+  }`;
 
   return (
     <aside
       aria-label="Compendium Drawer"
-      className={`fixed top-0 bottom-0 z-40 flex items-center transition-[right] duration-300 ease-in-out ${
-        isOpen ? 'right-0' : '-right-[340px]'
-      }`}
+      className={`${containerVisibilityClass} t-panel flex-col w-full lg:w-[340px] flex-shrink-0 h-full lg:border-l shadow-lg z-20 overflow-hidden pb-16 lg:pb-0 transition-colors`}
     >
-      {/* Vertical Drawer Handle */}
-      <button
-        type="button"
-        onClick={toggleCompendium}
-        aria-expanded={isOpen}
-        className="w-10 h-40 bg-gray-700 hover:bg-gray-800 rounded-l-2xl flex items-center justify-center shadow-lg cursor-pointer transition-colors"
-      >
-        <span className="[writing-mode:vertical-rl] rotate-180 text-white font-bold uppercase tracking-widest text-sm">
-          Compendium
-        </span>
-      </button>
-
-      {/* Drawer Content */}
-      <div className="w-[340px] h-full bg-gray-100 border-l border-gray-300 flex flex-col shadow-2xl">
-        {/* Source Tabs */}
+      {/* Source Tabs */}
+      <div className="t-panel-muted flex items-center justify-between border-b pr-1.5">
         <div
           role="tablist"
           aria-label="Compendium sources"
-          className="flex items-center gap-1 p-2 pb-1.5 bg-gray-200 border-b border-gray-300 overflow-x-auto"
+          className="flex items-center gap-1 p-2 pb-1.5 overflow-x-auto flex-1 min-w-0"
         >
           <button
             type="button"
@@ -345,8 +330,8 @@ export function CompendiumDrawer() {
             }}
             className={`px-2.5 py-1.5 rounded-md text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
               searchScope === 'tab' && activeTab === 'library'
-                ? 'bg-white text-gray-900 shadow-sm'
-                : 'text-gray-700 hover:bg-gray-300/70'
+                ? 't-panel shadow-sm'
+                : 'opacity-75 hover:opacity-100 hover:bg-black/10'
             }`}
           >
             My Library ({compendiumOrder.length})
@@ -369,7 +354,7 @@ export function CompendiumDrawer() {
                     ? pack.system === 'dnd5e'
                       ? 'bg-blue-700 text-white shadow-sm'
                       : 'bg-purple-700 text-white shadow-sm'
-                    : 'text-gray-700 hover:bg-gray-300/70'
+                    : 'opacity-75 hover:opacity-100 hover:bg-black/10'
                 }`}
               >
                 {pack.shortLabel} ({pack.count})
@@ -378,194 +363,202 @@ export function CompendiumDrawer() {
           })}
         </div>
 
-        {/* Search, Scope Toggle & Filters */}
-        <div className="p-2.5 bg-white border-b border-gray-200 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <h2 className="text-xs font-bold text-gray-700 truncate">
-                {searchScope === 'all'
-                  ? 'All Sources'
-                  : activePackMeta
-                    ? activePackMeta.name
-                    : 'My Library'}{' '}
-                ({filteredItems.length}
-                {filteredItems.length !== totalUnfiltered
-                  ? ` / ${totalUnfiltered}`
-                  : ''}
-                )
-              </h2>
-              {isAnyLoading && (
-                <Loader2 className="w-3.5 h-3.5 text-indigo-600 animate-spin flex-shrink-0" />
-              )}
-            </div>
-
-            {/* Scope Toggle: Current Tab vs All Sources */}
-            <div
-              className="inline-flex rounded-md bg-gray-100 p-0.5 border border-gray-200 flex-shrink-0"
-              role="group"
-              aria-label="Search scope"
-            >
-              <button
-                type="button"
-                onClick={() => setSearchScope('tab')}
-                className={`px-2 py-0.5 text-[11px] font-semibold rounded cursor-pointer transition-colors ${
-                  searchScope === 'tab'
-                    ? 'bg-white text-gray-900 shadow-xs'
-                    : 'text-gray-600 hover:text-gray-900'
-                }`}
-              >
-                This Tab
-              </button>
-              <button
-                type="button"
-                onClick={() => setSearchScope('all')}
-                className={`px-2 py-0.5 text-[11px] font-semibold rounded cursor-pointer transition-colors ${
-                  searchScope === 'all'
-                    ? 'bg-indigo-600 text-white shadow-xs'
-                    : 'text-gray-600 hover:text-gray-900'
-                }`}
-              >
-                All Sources
-              </button>
-            </div>
-          </div>
-
-          <input
-            type="text"
-            aria-label="Search compendium"
-            placeholder={
-              searchScope === 'all'
-                ? 'Search across My Library & all packs...'
-                : 'Search current tab...'
-            }
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full px-2.5 py-1.5 text-sm rounded-md border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-
-          <div className="grid grid-cols-3 gap-1.5">
-            <input
-              type="text"
-              aria-label="Min CR or Level"
-              placeholder="Min CR/Lvl"
-              value={minChallenge}
-              onChange={(e) => setMinChallenge(e.target.value)}
-              className="px-2 py-1 text-xs rounded-md border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-            <input
-              type="text"
-              aria-label="Max CR or Level"
-              placeholder="Max CR/Lvl"
-              value={maxChallenge}
-              onChange={(e) => setMaxChallenge(e.target.value)}
-              className="px-2 py-1 text-xs rounded-md border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-            <select
-              aria-label="Sort compendium"
-              value={sort}
-              onChange={(e) => setSort(e.target.value as CompendiumSort)}
-              className="px-1.5 py-1 text-xs rounded-md border border-gray-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="name">Name A–Z</option>
-              <option value="cr-asc">CR/Lvl ↑</option>
-              <option value="cr-desc">CR/Lvl ↓</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Virtualized Monster List */}
-        <div
-          ref={scrollParentRef}
-          className="flex-1 overflow-y-auto p-2"
-          data-testid="compendium-list"
+        <button
+          type="button"
+          aria-label="Close Compendium"
+          onClick={toggleCompendium}
+          className="hidden lg:inline-flex items-center justify-center w-7 h-7 rounded-md opacity-70 hover:opacity-100 hover:bg-black/10 flex-shrink-0 cursor-pointer"
         >
-          {isAnyLoading && filteredItems.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2 text-xs text-gray-500 py-12">
-              <Loader2 className="w-6 h-6 text-indigo-600 animate-spin" />
-              <span>Loading reference pack...</span>
-            </div>
-          ) : filteredItems.length === 0 ? (
-            <div className="text-center text-xs text-gray-500 py-8 px-4">
-              {totalUnfiltered === 0 && activeTab === 'library'
-                ? 'My Library is empty. Switch to a reference tab to save monsters or select shelf cards and click "Save to Library".'
-                : 'No monsters match the current search/CR filter.'}
-            </div>
-          ) : (
-            <div
-              style={{
-                height: `${virtualizer.getTotalSize()}px`,
-                width: '100%',
-                position: 'relative',
-              }}
-            >
-              {virtualizer.getVirtualItems().map((vRow) => {
-                const item = filteredItems[vRow.index];
-                const isSelected = item.isReadOnly
-                  ? selectedZone === 'reference' && selectedIds.includes(item.entry.id)
-                  : selectedZone === 'compendium' && selectedIds.includes(item.entry.id);
-                return (
-                  <div
-                    key={`${item.sourceId}-${item.entry.id}`}
-                    style={{
-                      position: 'absolute',
-                      top: 0,
-                      left: 0,
-                      width: '100%',
-                      transform: `translateY(${vRow.start}px)`,
-                      paddingBottom: '6px',
-                    }}
-                  >
-                    <CompendiumRow
-                      item={item}
-                      isSelected={isSelected}
-                      isScrolling={virtualizer.isScrolling}
-                      showSourceBadge={searchScope === 'all'}
-                      onSelect={handleSelectItem}
-                      onAddToShelf={(entry) => spawnEntryToShelf(entry)}
-                      onCopyToLibrary={(entry) => copyEntryToLibrary(entry)}
-                      onOpenNotes={handleOpenNotes}
-                      onContextMenu={(id, x, y) => {
-                        if (!selectedIds.includes(id)) {
-                          selectCard(id, 'compendium', false);
-                        }
-                        setContextMenu({ x, y });
-                      }}
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+          <X className="w-4 h-4" />
+        </button>
+      </div>
 
-        {/* Contextual Footer */}
-        <div className="p-2.5 border-t border-gray-300 bg-white">
-          {searchScope === 'tab' && activePackMeta ? (
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1 text-[11px] text-gray-500">
-                <Lock className="w-3.5 h-3.5" />
-                Read-only pack
-              </span>
-              <button
-                type="button"
-                disabled={Boolean(loadingPackIds[activePackMeta.id])}
-                onClick={() => void importReferencePackToLibrary(activePackMeta.id)}
-                className="inline-flex items-center gap-1.5 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white py-1.5 px-3 rounded-md transition-colors cursor-pointer disabled:opacity-50"
-              >
-                <Download className="w-3.5 h-3.5" />
-                Import All to My Library
-              </button>
-            </div>
-          ) : (
+      {/* Search, Scope Toggle & Filters */}
+      <div className="t-panel p-2.5 border-b space-y-2 flex-shrink-0">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <h2 className="text-xs font-bold truncate">
+              {searchScope === 'all'
+                ? 'All Sources'
+                : activePackMeta
+                  ? activePackMeta.name
+                  : 'My Library'}{' '}
+              ({filteredItems.length}
+              {filteredItems.length !== totalUnfiltered
+                ? ` / ${totalUnfiltered}`
+                : ''}
+              )
+            </h2>
+            {isAnyLoading && (
+              <Loader2 className="w-3.5 h-3.5 text-indigo-600 animate-spin flex-shrink-0" />
+            )}
+          </div>
+
+          <div
+            className="t-panel-muted inline-flex rounded-md p-0.5 border flex-shrink-0"
+            role="group"
+            aria-label="Search scope"
+          >
             <button
               type="button"
-              onClick={() => setActiveModal('compendiumData')}
-              className="w-full text-xs font-bold bg-gray-600 hover:bg-gray-700 text-white py-2 px-3 rounded-md transition-colors cursor-pointer"
+              onClick={() => setSearchScope('tab')}
+              className={`px-2 py-0.5 text-[11px] font-semibold rounded cursor-pointer transition-colors ${
+                searchScope === 'tab'
+                  ? 't-panel shadow-xs'
+                  : 'opacity-70 hover:opacity-100'
+              }`}
             >
-              Manage My Library Data
+              This Tab
             </button>
-          )}
+            <button
+              type="button"
+              onClick={() => setSearchScope('all')}
+              className={`px-2 py-0.5 text-[11px] font-semibold rounded cursor-pointer transition-colors ${
+                searchScope === 'all'
+                  ? 't-btn-accent shadow-xs'
+                  : 'opacity-70 hover:opacity-100'
+              }`}
+            >
+              All Sources
+            </button>
+          </div>
         </div>
+
+        <input
+          type="text"
+          aria-label="Search compendium"
+          placeholder={
+            searchScope === 'all'
+              ? 'Search across My Library & all packs...'
+              : 'Search current tab...'
+          }
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="w-full px-2.5 py-2 text-sm rounded-md border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+        />
+
+        <div className="grid grid-cols-3 gap-1.5">
+          <input
+            type="text"
+            aria-label="Min CR or Level"
+            placeholder="Min CR/Lvl"
+            value={minChallenge}
+            onChange={(e) => setMinChallenge(e.target.value)}
+            className="px-2 py-1.5 text-xs rounded-md border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+          <input
+            type="text"
+            aria-label="Max CR or Level"
+            placeholder="Max CR/Lvl"
+            value={maxChallenge}
+            onChange={(e) => setMaxChallenge(e.target.value)}
+            className="px-2 py-1.5 text-xs rounded-md border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          />
+          <select
+            aria-label="Sort compendium"
+            value={sort}
+            onChange={(e) => setSort(e.target.value as CompendiumSort)}
+            className="px-1.5 py-1.5 text-xs rounded-md border border-gray-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+          >
+            <option value="name">Name A–Z</option>
+            <option value="cr-asc">CR/Lvl ↑</option>
+            <option value="cr-desc">CR/Lvl ↓</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Virtualized Monster List */}
+      <div
+        ref={scrollParentRef}
+        className="flex-1 overflow-y-auto p-2"
+        data-testid="compendium-list"
+      >
+        {isAnyLoading && filteredItems.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-2 text-xs text-gray-500 py-12">
+            <Loader2 className="w-6 h-6 text-indigo-600 animate-spin" />
+            <span>Loading reference pack...</span>
+          </div>
+        ) : filteredItems.length === 0 ? (
+          <div className="text-center text-xs text-gray-500 py-8 px-4">
+            {totalUnfiltered === 0 && activeTab === 'library'
+              ? 'My Library is empty. Switch to a reference tab to save monsters or select shelf cards and click "Save to Library".'
+              : 'No monsters match the current search/CR filter.'}
+          </div>
+        ) : (
+          <div
+            style={{
+              height: `${virtualizer.getTotalSize()}px`,
+              width: '100%',
+              position: 'relative',
+            }}
+          >
+            {virtualizer.getVirtualItems().map((vRow) => {
+              const item = filteredItems[vRow.index];
+              const isSelected = item.isReadOnly
+                ? selectedZone === 'reference' && selectedIds.includes(item.entry.id)
+                : selectedZone === 'compendium' && selectedIds.includes(item.entry.id);
+              return (
+                <div
+                  key={`${item.sourceId}-${item.entry.id}`}
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    width: '100%',
+                    transform: `translateY(${vRow.start}px)`,
+                    paddingBottom: '6px',
+                  }}
+                >
+                  <CompendiumRow
+                    item={item}
+                    isSelected={isSelected}
+                    isScrolling={virtualizer.isScrolling}
+                    showSourceBadge={searchScope === 'all'}
+                    onSelect={handleSelectItem}
+                    onInspect={handleInspectItem}
+                    onAddToShelf={(entry) => spawnEntryToShelf(entry)}
+                    onCopyToLibrary={(entry) => copyEntryToLibrary(entry)}
+                    onContextMenu={(id, x, y) => {
+                      if (!selectedIds.includes(id)) {
+                        selectCard(id, 'compendium', false);
+                      }
+                      setContextMenu({ x, y });
+                    }}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Contextual Footer */}
+      <div className="t-panel p-2.5 border-t flex-shrink-0">
+        {searchScope === 'tab' && activePackMeta ? (
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1 text-[11px] opacity-70">
+              <Lock className="w-3.5 h-3.5" />
+              Read-only pack
+            </span>
+            <button
+              type="button"
+              disabled={Boolean(loadingPackIds[activePackMeta.id])}
+              onClick={() => void importReferencePackToLibrary(activePackMeta.id)}
+              className="inline-flex items-center gap-1.5 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white py-2 px-3 rounded-md transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Import All to My Library
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setActiveModal('compendiumData')}
+            className="w-full text-xs font-bold bg-gray-700 hover:bg-gray-800 text-white py-2 px-3 rounded-md transition-colors cursor-pointer"
+          >
+            Manage My Library Data
+          </button>
+        )}
       </div>
     </aside>
   );

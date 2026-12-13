@@ -3,7 +3,7 @@ import type { CharacterData, GameSystemId } from '../domain/types';
 
 export interface StatBlockViewProps {
   character: CharacterData;
-  onRoll: (expression: string) => void;
+  onRoll: (expression: string, label?: string) => void;
 }
 
 export interface GameSystemPlugin {

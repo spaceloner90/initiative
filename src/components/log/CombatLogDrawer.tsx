@@ -1,6 +1,8 @@
+import { X } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { LogEntry } from '../../domain/types';
 import { useTrackerStore } from '../../state/useTrackerStore';
+import { QuickDiceTrayWidget } from '../../theme/widgets/QuickDiceTrayWidget';
 
 function LogItem({ entry }: { entry: LogEntry }) {
   return (
@@ -9,7 +11,16 @@ function LogItem({ entry }: { entry: LogEntry }) {
       <div className="flex-1 min-w-0 break-words">
         {entry.kind === 'roll' && entry.roll ? (
           <div>
-            Rolled <strong className="text-white">{entry.roll.expression}</strong>{' '}
+            {entry.roll.label ? (
+              <>
+                <strong className="text-indigo-300">{entry.roll.label}</strong>{' '}
+                <span className="text-gray-400">({entry.roll.expression})</span>
+              </>
+            ) : (
+              <>
+                Rolled <strong className="text-white">{entry.roll.expression}</strong>
+              </>
+            )}{' '}
             &rarr;{' '}
             <strong className="text-lg text-yellow-300">{entry.roll.total}</strong>
             {entry.roll.breakdown && (
@@ -24,7 +35,8 @@ function LogItem({ entry }: { entry: LogEntry }) {
                 <li key={`${line.name}-${i}`}>
                   <strong>{line.name}</strong> rolled{' '}
                   <span className="text-yellow-300 font-bold">{line.total}</span> (d20:{' '}
-                  {line.roll} {line.bonus >= 0 ? `+ ${line.bonus}` : `- ${Math.abs(line.bonus)}`}
+                  {line.roll}{' '}
+                  {line.bonus >= 0 ? `+ ${line.bonus}` : `- ${Math.abs(line.bonus)}`}
                   )
                 </li>
               ))}
@@ -47,7 +59,7 @@ function LogItem({ entry }: { entry: LogEntry }) {
 
 export function CombatLogDrawer({ onTriggerD20 }: { onTriggerD20: () => void }) {
   const isLogOpen = useTrackerStore((s) => s.isLogOpen);
-  const isCompendiumOpen = useTrackerStore((s) => s.isCompendiumOpen);
+  const mobileActiveTab = useTrackerStore((s) => s.mobileActiveTab);
   const toggleLog = useTrackerStore((s) => s.toggleLog);
   const logs = useTrackerStore((s) => s.logs);
   const addLog = useTrackerStore((s) => s.addLog);
@@ -63,7 +75,7 @@ export function CombatLogDrawer({ onTriggerD20 }: { onTriggerD20: () => void }) 
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [logs, isLogOpen]);
+  }, [logs, isLogOpen, mobileActiveTab]);
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowUp') {
@@ -116,58 +128,65 @@ export function CombatLogDrawer({ onTriggerD20 }: { onTriggerD20: () => void }) 
     }
   };
 
+  const containerVisibilityClass = `${mobileActiveTab === 'log' ? 'flex' : 'hidden'} ${
+    isLogOpen ? 'lg:flex' : 'lg:hidden'
+  }`;
+
   return (
     <section
       aria-label="Combat Log"
-      className={`fixed left-0 z-30 flex flex-col items-center transition-[bottom,right] duration-300 ease-in-out ${
-        isLogOpen ? 'bottom-0' : '-bottom-[200px]'
-      } ${isCompendiumOpen ? 'right-[340px]' : 'right-0'}`}
+      className={`${containerVisibilityClass} flex-col w-full h-full lg:h-[210px] flex-shrink-0 bg-gray-900 border-t border-gray-700 z-20 pb-16 lg:pb-0`}
     >
-      {/* Handle */}
-      <button
-        type="button"
-        onClick={toggleLog}
-        aria-expanded={isLogOpen}
-        className="w-40 h-10 bg-gray-700 hover:bg-gray-800 rounded-t-2xl flex items-center justify-center shadow-lg cursor-pointer transition-colors"
-      >
-        <span className="text-white font-bold uppercase tracking-widest text-sm">
-          Log
-        </span>
-      </button>
-
-      {/* Log Body */}
-      <div className="w-full h-[200px] bg-gray-900 border-t border-gray-600 flex flex-col">
-        <div
-          ref={scrollRef}
-          data-testid="log-display"
-          className="flex-1 overflow-y-auto p-3 text-white font-mono text-sm space-y-1.5 log-scrollbar select-text"
+      {/* Compact Header */}
+      <div className="px-3 py-1.5 bg-gray-800 border-b border-gray-700 flex items-center justify-between gap-2 flex-shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="text-xs font-bold uppercase tracking-wider text-gray-300 flex-shrink-0">
+            Combat Log
+          </span>
+          <QuickDiceTrayWidget />
+        </div>
+        <button
+          type="button"
+          aria-label="Close Combat Log"
+          onClick={toggleLog}
+          className="hidden lg:inline-flex items-center justify-center w-6 h-6 rounded text-gray-400 hover:text-white hover:bg-gray-700 cursor-pointer"
         >
-          {logs.map((entry) => (
-            <LogItem key={entry.id} entry={entry} />
-          ))}
-        </div>
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
 
-        <div className="border-t border-gray-700 flex">
-          <input
-            type="text"
-            aria-label="Combat log input"
-            value={input}
-            onChange={(e) => {
-              setInput(e.target.value);
-              setHistoryIndex(-1);
-            }}
-            onKeyDown={handleKeyDown}
-            placeholder="Type a note or /roll 2d20kh1 + 5 and press Enter..."
-            className="flex-1 bg-gray-800 text-white font-mono text-sm px-4 py-2.5 outline-none focus:ring-2 focus:ring-inset focus:ring-blue-500"
-          />
-          <button
-            type="button"
-            onClick={onTriggerD20}
-            className="flex-shrink-0 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-4 text-sm transition-colors cursor-pointer"
-          >
-            d20 (R)
-          </button>
-        </div>
+      {/* Scrollable Entries */}
+      <div
+        ref={scrollRef}
+        data-testid="log-display"
+        className="flex-1 overflow-y-auto p-3 text-white font-mono text-sm space-y-1.5 log-scrollbar select-text"
+      >
+        {logs.map((entry) => (
+          <LogItem key={entry.id} entry={entry} />
+        ))}
+      </div>
+
+      {/* Input & d20 */}
+      <div className="border-t border-gray-700 flex flex-shrink-0">
+        <input
+          type="text"
+          aria-label="Combat log input"
+          value={input}
+          onChange={(e) => {
+            setInput(e.target.value);
+            setHistoryIndex(-1);
+          }}
+          onKeyDown={handleKeyDown}
+          placeholder="Type a note or /roll 2d20kh1 + 5..."
+          className="flex-1 min-w-0 bg-gray-800 text-white font-mono text-sm px-3 sm:px-4 py-2.5 outline-none focus:ring-2 focus:ring-inset focus:ring-blue-500"
+        />
+        <button
+          type="button"
+          onClick={onTriggerD20}
+          className="flex-shrink-0 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 px-4 text-sm transition-colors cursor-pointer"
+        >
+          d20
+        </button>
       </div>
     </section>
   );

@@ -24,10 +24,13 @@ import { useTrackerStore } from '../src/state/useTrackerStore';
 import { resetDnd5eSpellCache } from '../src/storage/dnd5eSpellBook';
 import { Dnd5eStatBlock } from '../src/systems/dnd5e/Dnd5eStatBlock';
 import { Pf2eStatBlock } from '../src/systems/pf2e/Pf2eStatBlock';
+import { setThemeId, setWidgetsEnabled } from '../src/theme/useTheme';
 
 describe('Initiative Tracker UI feature tests', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
+    setThemeId('parchment');
+    setWidgetsEnabled(true);
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({
@@ -53,9 +56,12 @@ describe('Initiative Tracker UI feature tests', () => {
   it('renders default scene, supports inline HP math, and toggles Hide HP damage mode', () => {
     render(<App />);
 
-    expect(screen.getByText('Goblin 1')).toBeInTheDocument();
-    expect(screen.getByText('Goblin 3')).toBeInTheDocument();
-    expect(screen.getByText('Hector the Well-Endowed')).toBeInTheDocument();
+    const shelf = screen.getByTestId('initiative-shelf');
+    expect(within(shelf).getAllByText('Goblin 1').length).toBeGreaterThan(0);
+    expect(within(shelf).getAllByText('Goblin 3').length).toBeGreaterThan(0);
+    expect(
+      within(shelf).getAllByText('Hector the Well-Endowed').length,
+    ).toBeGreaterThan(0);
 
     // Edit Goblin 1 HP using arithmetic expression "7 - 2" -> 5
     const hpSpan = screen.getByLabelText('Current HP for Goblin 1');
@@ -67,12 +73,12 @@ describe('Initiative Tracker UI feature tests', () => {
 
     // Toggle Hide HP -> Goblin 1 shows "2 damage", Goblin 3 shows "3 damage"
     fireEvent.click(screen.getByRole('button', { name: 'Hide HP' }));
-    expect(screen.getByText('2 damage')).toBeInTheDocument();
-    expect(screen.getByText('3 damage')).toBeInTheDocument();
+    expect(within(shelf).getByText('2 damage')).toBeInTheDocument();
+    expect(within(shelf).getByText('3 damage')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Show HP' })).toBeInTheDocument();
   });
 
-  it('supports keyboard shortcuts for turning turns and toggling statuses', () => {
+  it('supports keyboard shortcuts for turns, statuses, and shortcuts help modal', () => {
     render(<App />);
 
     // Space advances turn (Turn Marker starts at index 0 -> moves to end -> Turn becomes 2)
@@ -84,40 +90,113 @@ describe('Initiative Tracker UI feature tests', () => {
     expect(screen.getByLabelText('Edit turn number')).toHaveTextContent('1');
 
     // Select Goblin 1 and open Status Modal with 'S', press Digit2 ('🔥')
-    const goblinCard = screen.getByText('Goblin 1').closest('[data-card-id]')!;
-    fireEvent.click(goblinCard);
+    const shelf = screen.getByTestId('initiative-shelf');
+    const goblinCard = within(shelf)
+      .getAllByText('Goblin 1')[0]
+      .closest('[data-card-id]') as HTMLElement;
+    fireEvent.click(goblinCard.firstElementChild!);
     fireEvent.keyDown(window, { code: 'KeyS', key: 's' });
-    expect(screen.getByRole('dialog', { name: 'Select a Status Effect' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('dialog', { name: 'Select a Status Effect' }),
+    ).toBeInTheDocument();
 
     fireEvent.keyDown(window, { code: 'Digit2', key: '2' });
     fireEvent.keyDown(window, { key: 'Escape' });
 
-    expect(within(goblinCard as HTMLElement).getByText('🔥')).toBeInTheDocument();
+    expect(within(goblinCard).getAllByText('🔥').length).toBeGreaterThan(0);
+
+    // '?' opens Keyboard Shortcuts modal
+    fireEvent.keyDown(window, { key: '?' });
+    expect(
+      screen.getByRole('dialog', { name: 'Keyboard Shortcuts' }),
+    ).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(
+      screen.queryByRole('dialog', { name: 'Keyboard Shortcuts' }),
+    ).not.toBeInTheDocument();
   });
 
-  it('renders structured D&D 5e stat block in Notes Modal and logs clickable rolls', () => {
+  it('opens non-blocking DetailsInspector on double-click, logs named rolls, edits notes, and updates Appearance', () => {
     render(<App />);
 
-    const notesBtn = screen.getByLabelText('Open notes for Goblin 1');
-    fireEvent.click(notesBtn);
+    const shelf = screen.getByTestId('initiative-shelf');
+    const goblinWrapper = within(shelf)
+      .getAllByText('Goblin 1')[0]
+      .closest('[data-card-id]') as HTMLElement;
+    const goblinDesktopCard = goblinWrapper.firstElementChild as HTMLElement;
 
-    const dialog = screen.getByRole('dialog', { name: 'Notes for Goblin 1' });
-    expect(within(dialog).getByText('Nimble Escape.')).toBeInTheDocument();
-    expect(within(dialog).getByText('Scimitar.')).toBeInTheDocument();
+    // Double-click opens non-blocking DetailsInspector (no modal dialog blocking shelf)
+    fireEvent.doubleClick(goblinDesktopCard);
+    expect(useTrackerStore.getState().isInspectorOpen).toBe(true);
 
-    // Click structured Stealth +6 skill roll chip
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Stealth +6' }));
+    const inspector = screen.getByTestId('details-inspector');
+    expect(within(inspector).getAllByText('Goblin 1').length).toBeGreaterThan(0);
+    expect(within(inspector).getByText('Nimble Escape.')).toBeInTheDocument();
+    expect(within(inspector).getByText('Scimitar.')).toBeInTheDocument();
+
+    // Click structured Stealth +6 skill roll chip -> logs named roll label + expression
+    fireEvent.click(within(inspector).getByRole('button', { name: 'Stealth +6' }));
     const logDisplay = screen.getByTestId('log-display');
-    expect(within(logDisplay).getByText('1d20+6')).toBeInTheDocument();
+    expect(within(logDisplay).getByText('Goblin 1 — Stealth')).toBeInTheDocument();
+    expect(within(logDisplay).getByText('(1d20+6)')).toBeInTheDocument();
 
     // Switch to Edit Notes, add custom note & save
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Edit Notes' }));
-    const textarea = within(dialog).getByLabelText(/GM Notes/i);
-    fireEvent.change(textarea, { target: { value: 'Carries a rusty key. Trap deals 2d4 damage.' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    fireEvent.click(within(inspector).getByRole('button', { name: 'Edit Notes' }));
+    const textarea = within(inspector).getByLabelText(/GM Notes/i);
+    fireEvent.change(textarea, {
+      target: { value: 'Carries a rusty key. Trap deals 2d4 damage.' },
+    });
+    fireEvent.click(within(inspector).getByRole('button', { name: 'Save Notes' }));
 
-    expect(within(dialog).getByText(/Carries a rusty key/)).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: '2d4' })).toBeInTheDocument();
+    expect(within(inspector).getByText(/Carries a rusty key/)).toBeInTheDocument();
+    expect(within(inspector).getByRole('button', { name: '2d4' })).toBeInTheDocument();
+
+    // Open touch-friendly Appearance controls & change card color without right-click
+    fireEvent.click(within(inspector).getByRole('button', { name: 'Appearance' }));
+    fireEvent.click(
+      within(inspector).getByRole('button', { name: 'Set card color bg-rose-500' }),
+    );
+    const goblinId = goblinWrapper.dataset.cardId!;
+    expect(useTrackerStore.getState().characters[goblinId].bgColor).toBe('bg-rose-500');
+  });
+
+  it('supports Follow Active Turn in DetailsInspector and live-updates on single-click', () => {
+    render(<App />);
+
+    // Open Inspector with nothing selected -> Follow Active Turn displays Goblin 1 (Active Turn)
+    fireEvent.click(
+      within(screen.getByRole('banner')).getByRole('button', { name: 'Details' }),
+    );
+    const inspector = screen.getByTestId('details-inspector');
+    expect(within(inspector).getAllByText('Goblin 1').length).toBeGreaterThan(0);
+    expect(within(inspector).getByText('Active Turn')).toBeInTheDocument();
+
+    // Single-click Goblin 3 on shelf -> Inspector live-updates immediately
+    const shelf = screen.getByTestId('initiative-shelf');
+    const goblin3Wrapper = within(shelf)
+      .getAllByText('Goblin 3')[0]
+      .closest('[data-card-id]') as HTMLElement;
+    fireEvent.click(goblin3Wrapper.firstElementChild!);
+
+    expect(within(inspector).getAllByText('Goblin 3').length).toBeGreaterThan(0);
+    expect(within(inspector).queryByText('Active Turn')).not.toBeInTheDocument();
+  });
+
+  it('switches swappable color themes and toggles aesthetic widgets without mutating tracker state', () => {
+    render(<App />);
+
+    expect(document.documentElement.dataset.theme).toBe('parchment');
+    expect(screen.getByTestId('active-turn-widget')).toBeInTheDocument();
+
+    // Open overflow menu -> switch theme to Obsidian
+    fireEvent.click(screen.getByRole('button', { name: 'More options' }));
+    fireEvent.click(screen.getByRole('radio', { name: /Obsidian/i }));
+    expect(document.documentElement.dataset.theme).toBe('obsidian');
+
+    // Toggle Encounter Widgets off -> banner hides, shelf cards remain untouched
+    fireEvent.click(screen.getByRole('switch', { name: /Encounter Widgets/i }));
+    expect(screen.queryByTestId('active-turn-widget')).not.toBeInTheDocument();
+    expect(useTrackerStore.getState().shelfOrder).toHaveLength(5);
   });
 
   it('handles combat log /roll commands and bidirectional ArrowUp/ArrowDown history', () => {
@@ -149,7 +228,7 @@ describe('Initiative Tracker UI feature tests', () => {
     expect(logInput.value).toBe('my draft');
   });
 
-  it('renders structured PF2e stat blocks with clickable strikes and saves', () => {
+  it('renders structured PF2e stat blocks with clickable named strikes and saves', () => {
     const onRoll = vi.fn();
     render(
       <Pf2eStatBlock
@@ -211,12 +290,12 @@ describe('Initiative Tracker UI feature tests', () => {
     expect(screen.getByText('Creature -1')).toBeInTheDocument();
     expect(screen.getByText('Dogslicer')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '+8' }));
-    expect(onRoll).toHaveBeenCalledWith('1d20+8');
+    expect(onRoll).toHaveBeenCalledWith('1d20+8', 'Goblin Warrior — Dogslicer Strike');
     fireEvent.click(screen.getByRole('button', { name: '1d6' }));
-    expect(onRoll).toHaveBeenCalledWith('1d6');
+    expect(onRoll).toHaveBeenCalledWith('1d6', 'Goblin Warrior — Dogslicer Damage');
   });
 
-  it('lazy-loads 5e SRD spellbook and renders expandable inline spell descriptions with clickable dice', async () => {
+  it('lazy-loads 5e SRD spellbook and renders expandable inline spell descriptions with named clickable dice', async () => {
     resetDnd5eSpellCache();
     vi.stubGlobal(
       'fetch',
@@ -308,6 +387,6 @@ describe('Initiative Tracker UI feature tests', () => {
     const dmgRollBtn = await screen.findByRole('button', { name: '8d6' });
     expect(screen.getByText(/3rd-lvl Evocation/i)).toBeInTheDocument();
     fireEvent.click(dmgRollBtn);
-    expect(onRoll).toHaveBeenCalledWith('8d6');
+    expect(onRoll).toHaveBeenCalledWith('8d6', 'Archmage — Fireball');
   });
 });

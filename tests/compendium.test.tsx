@@ -20,9 +20,9 @@ vi.mock('../src/storage/imageStore', () => ({
 }));
 
 import { CompendiumDrawer } from '../src/components/compendium/CompendiumDrawer';
+import { DetailsInspector } from '../src/components/inspector/DetailsInspector';
 import { CompendiumDataModal } from '../src/components/modals/CompendiumDataModal';
-import { NotesModal } from '../src/components/modals/NotesModal';
-import { ActionToolbar } from '../src/components/shelf/ActionToolbar';
+import { SelectionActionBar } from '../src/components/shelf/SelectionActionBar';
 import { useTrackerStore } from '../src/state/useTrackerStore';
 import { putCharacter, putCharactersBulk } from '../src/storage/db';
 import { exportCompendiumToJson } from '../src/storage/importExport';
@@ -77,7 +77,7 @@ const MOCK_PF2E_PACK = {
   ],
 };
 
-describe('Tabbed CompendiumDrawer, Reference Packs & Versioned JSON', () => {
+describe('Tabbed CompendiumDrawer, Reference Packs & Contextual SelectionActionBar', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     await useTrackerStore.getState().resetAllData();
@@ -192,11 +192,11 @@ describe('Tabbed CompendiumDrawer, Reference Packs & Versioned JSON', () => {
     });
   });
 
-  it('opens read-only reference preview in NotesModal with Add to Shelf & Save to Library', async () => {
+  it('opens read-only reference preview in DetailsInspector with Add to Shelf & Save to Library', async () => {
     render(
       <>
         <CompendiumDrawer />
-        <NotesModal />
+        <DetailsInspector />
       </>,
     );
 
@@ -206,17 +206,23 @@ describe('Tabbed CompendiumDrawer, Reference Packs & Versioned JSON', () => {
       useTrackerStore.getState().openReferencePreview(dragon, 'PF2e Core');
     });
 
-    const dialog = await screen.findByRole('dialog', {
-      name: 'Notes for Adamantine Dragon',
-    });
-    expect(within(dialog).getByText('PF2e Core')).toBeInTheDocument();
-    expect(within(dialog).queryByRole('button', { name: 'Edit Notes' })).not.toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: /Add to Shelf/ })).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: /Save to Library/ })).toBeInTheDocument();
+    expect(useTrackerStore.getState().isInspectorOpen).toBe(true);
+    const inspector = screen.getByTestId('details-inspector');
+    expect(within(inspector).getByText('Adamantine Dragon')).toBeInTheDocument();
+    expect(within(inspector).getByText('PF2e Core')).toBeInTheDocument();
+    expect(
+      within(inspector).queryByRole('button', { name: 'Edit Notes' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(inspector).getByRole('button', { name: /Add to Shelf/ }),
+    ).toBeInTheDocument();
+    expect(
+      within(inspector).getByRole('button', { name: /Save to Library/ }),
+    ).toBeInTheDocument();
 
-    // Clicking Add to Shelf spawns it on the shelf and closes modal
-    fireEvent.click(within(dialog).getByRole('button', { name: /Add to Shelf/ }));
-    expect(useTrackerStore.getState().activeModal).toBe('none');
+    // Clicking Add to Shelf spawns it on the shelf while keeping non-blocking Inspector open
+    fireEvent.click(within(inspector).getByRole('button', { name: /Add to Shelf/ }));
+    expect(useTrackerStore.getState().isInspectorOpen).toBe(true);
     expect(useTrackerStore.getState().shelfOrder).toHaveLength(6);
   });
 
@@ -263,73 +269,98 @@ describe('Tabbed CompendiumDrawer, Reference Packs & Versioned JSON', () => {
     expect(useTrackerStore.getState().characters[compIds[0]].name).toBe('Custom Ogre');
   });
 
-  it('enforces mutually exclusive selection and exact action button matrix across shelf, library, and reference zones', async () => {
+  it('renders floating SelectionActionBar only on selection with exact zone-specific actions', async () => {
     render(
       <>
-        <ActionToolbar />
-        <NotesModal />
+        <SelectionActionBar />
+        <DetailsInspector />
       </>,
     );
 
-    const removeBtn = screen.getByRole('button', { name: 'Remove (DELETE)' });
-    const copyBtn = screen.getByRole('button', { name: 'Copy (C)' });
-    const addStatusBtn = screen.getByRole('button', { name: 'Add Status (S)' });
-    const clearStatusesBtn = screen.getByRole('button', { name: 'Clear Statuses (X)' });
-    const notesBtn = screen.getByRole('button', { name: 'Notes (N)' });
-    const saveToLibBtn = screen.getByRole('button', { name: 'Save to Library' });
+    // 0. Nothing selected -> SelectionActionBar is hidden
+    expect(
+      screen.queryByRole('toolbar', { name: 'Selected character actions' }),
+    ).not.toBeInTheDocument();
 
-    // 1. Shelf card selected -> all 6 contextual actions enabled
+    // 1. Shelf card selected -> Details, Status, Copy, Save to Library, Remove (no Add to Shelf)
     const shelfId = useTrackerStore.getState().shelfOrder[1];
     act(() => {
       useTrackerStore.getState().selectCard(shelfId, 'shelf', false);
     });
-    expect(removeBtn).toBeEnabled();
-    expect(copyBtn).toBeEnabled();
-    expect(addStatusBtn).toBeEnabled();
-    expect(clearStatusesBtn).toBeEnabled();
-    expect(notesBtn).toBeEnabled();
-    expect(saveToLibBtn).toBeEnabled();
+    const shelfBar = screen.getByRole('toolbar', { name: 'Selected character actions' });
+    expect(within(shelfBar).getByText('1 Shelf')).toBeInTheDocument();
+    expect(within(shelfBar).getByRole('button', { name: 'Details' })).toBeInTheDocument();
+    expect(within(shelfBar).getByRole('button', { name: 'Status' })).toBeInTheDocument();
+    expect(within(shelfBar).getByRole('button', { name: 'Copy' })).toBeInTheDocument();
+    expect(
+      within(shelfBar).getByRole('button', { name: 'Save to Library' }),
+    ).toBeInTheDocument();
+    expect(within(shelfBar).getByRole('button', { name: 'Remove' })).toBeInTheDocument();
+    expect(
+      within(shelfBar).queryByRole('button', { name: 'Add to Shelf' }),
+    ).not.toBeInTheDocument();
 
-    // 2. Selecting a My Library card clears shelf focus; status buttons & Save to Library disabled
+    // 2. Selecting a My Library card clears shelf focus; Status & Save to Library hidden; Add to Shelf shown
     const libId = useTrackerStore.getState().compendiumOrder[0];
     act(() => {
       useTrackerStore.getState().selectCard(libId, 'compendium', false);
     });
     expect(useTrackerStore.getState().selectedZone).toBe('compendium');
     expect(useTrackerStore.getState().selectedIds).toEqual([libId]);
-    expect(removeBtn).toBeEnabled();
-    expect(copyBtn).toBeEnabled();
-    expect(notesBtn).toBeEnabled();
-    expect(addStatusBtn).toBeDisabled();
-    expect(clearStatusesBtn).toBeDisabled();
-    expect(saveToLibBtn).toBeDisabled();
+    const libBar = screen.getByRole('toolbar', { name: 'Selected character actions' });
+    expect(within(libBar).getByText('1 Library')).toBeInTheDocument();
+    expect(
+      within(libBar).getByRole('button', { name: 'Add to Shelf' }),
+    ).toBeInTheDocument();
+    expect(within(libBar).getByRole('button', { name: 'Details' })).toBeInTheDocument();
+    expect(within(libBar).getByRole('button', { name: 'Copy' })).toBeInTheDocument();
+    expect(within(libBar).getByRole('button', { name: 'Remove' })).toBeInTheDocument();
+    expect(
+      within(libBar).queryByRole('button', { name: 'Status' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(libBar).queryByRole('button', { name: 'Save to Library' }),
+    ).not.toBeInTheDocument();
 
-    // 3. Selecting a Reference Pack card clears library focus; only Add + Notes + Save to Library work
+    // 3. Selecting a Reference Pack card clears library focus; ONLY Add to Shelf, Details, Save to Library shown
     await act(async () => {
       await useTrackerStore.getState().ensureReferencePackLoaded('pf2e_core');
       const dragon = useTrackerStore.getState().referencePacks.pf2e_core[0];
       useTrackerStore.getState().selectReferenceCard(dragon, 'PF2e Core', false);
     });
     expect(useTrackerStore.getState().selectedZone).toBe('reference');
-    expect(removeBtn).toBeDisabled();
-    expect(copyBtn).toBeDisabled();
-    expect(addStatusBtn).toBeDisabled();
-    expect(clearStatusesBtn).toBeDisabled();
-    expect(notesBtn).toBeEnabled();
-    expect(saveToLibBtn).toBeEnabled();
-
-    // Clicking Notes (N) opens read-only NotesModal for the selected reference entry
-    fireEvent.click(notesBtn);
+    const refBar = screen.getByRole('toolbar', { name: 'Selected character actions' });
+    expect(within(refBar).getByText('1 Reference')).toBeInTheDocument();
     expect(
-      screen.getByRole('dialog', { name: 'Notes for Adamantine Dragon' }),
+      within(refBar).getByRole('button', { name: 'Add to Shelf' }),
+    ).toBeInTheDocument();
+    expect(within(refBar).getByRole('button', { name: 'Details' })).toBeInTheDocument();
+    expect(
+      within(refBar).getByRole('button', { name: 'Save to Library' }),
+    ).toBeInTheDocument();
+    expect(
+      within(refBar).queryByRole('button', { name: 'Status' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(refBar).queryByRole('button', { name: 'Copy' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(refBar).queryByRole('button', { name: 'Remove' }),
+    ).not.toBeInTheDocument();
+
+    // Clicking Details opens DetailsInspector in read-only mode
+    fireEvent.click(within(refBar).getByRole('button', { name: 'Details' }));
+    expect(useTrackerStore.getState().isInspectorOpen).toBe(true);
+    expect(
+      within(screen.getByTestId('details-inspector')).getByText('Adamantine Dragon'),
     ).toBeInTheDocument();
 
-    // Add Character (A) spawns the selected reference entry to the shelf
-    fireEvent.click(screen.getByRole('button', { name: 'Add Character (A)' }));
+    // Clicking Add to Shelf spawns the selected reference entry onto the shelf
+    fireEvent.click(within(refBar).getByRole('button', { name: 'Add to Shelf' }));
     expect(useTrackerStore.getState().shelfOrder).toHaveLength(6);
 
-    // Save to Library copies the selected reference entry to My Library
-    fireEvent.click(saveToLibBtn);
+    // Clicking Save to Library copies the selected reference entry to My Library
+    fireEvent.click(within(refBar).getByRole('button', { name: 'Save to Library' }));
     expect(useTrackerStore.getState().compendiumOrder).toHaveLength(2);
   });
 });

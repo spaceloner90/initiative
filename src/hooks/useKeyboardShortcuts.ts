@@ -12,6 +12,7 @@ export function useKeyboardShortcuts(onTriggerD20: () => void) {
       const isTyping =
         target?.tagName === 'INPUT' ||
         target?.tagName === 'TEXTAREA' ||
+        target?.tagName === 'SELECT' ||
         target?.getAttribute('contenteditable') === 'true';
 
       if (event.key === 'Escape') {
@@ -39,14 +40,13 @@ export function useKeyboardShortcuts(onTriggerD20: () => void) {
         return;
       }
 
-      // Pressing N closes Notes modal when not typing
-      if (state.activeModal === 'notes' && event.code === 'KeyN' && !isTyping) {
-        event.preventDefault();
-        state.setActiveModal('none');
+      if (state.activeModal !== 'none' || state.contextMenu || isTyping) {
         return;
       }
 
-      if (state.activeModal !== 'none' || state.contextMenu || isTyping) {
+      if (event.key === '?') {
+        event.preventDefault();
+        state.setActiveModal('shortcuts');
         return;
       }
 
@@ -99,9 +99,14 @@ export function useKeyboardShortcuts(onTriggerD20: () => void) {
           }
           break;
         case 'KeyN':
+        case 'Enter':
           if (hasSelection) {
             event.preventDefault();
-            state.openNotesForSelection();
+            if (event.code === 'KeyN' && state.isInspectorOpen) {
+              state.closeInspector();
+            } else {
+              state.openNotesForSelection();
+            }
           }
           break;
         case 'Delete':

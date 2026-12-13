@@ -1,8 +1,9 @@
 import { rectSortingStrategy, SortableContext } from '@dnd-kit/sortable';
+import { Plus } from 'lucide-react';
 import { useRef, useState, type MouseEvent } from 'react';
 import { TURN_MARKER_ID } from '../../domain/types';
 import { useTrackerStore } from '../../state/useTrackerStore';
-import { ActionToolbar } from './ActionToolbar';
+import { ActiveTurnBannerWidget } from '../../theme/widgets/ActiveTurnBannerWidget';
 import { CharacterCard } from './CharacterCard';
 import { TurnMarker } from './TurnMarker';
 
@@ -24,18 +25,24 @@ export function InitiativeShelf() {
   const selectCard = useTrackerStore((s) => s.selectCard);
   const setSelection = useTrackerStore((s) => s.setSelection);
   const clearSelection = useTrackerStore((s) => s.clearSelection);
+  const openInspector = useTrackerStore((s) => s.openInspector);
+  const addBlankOrSelectedCharacter = useTrackerStore(
+    (s) => s.addBlankOrSelectedCharacter,
+  );
   const updateCharacterFields = useTrackerStore((s) => s.updateCharacterFields);
   const setTurnNumber = useTrackerStore((s) => s.setTurnNumber);
   const setContextMenu = useTrackerStore((s) => s.setContextMenu);
-  const setActiveModal = useTrackerStore((s) => s.setActiveModal);
 
   const shelfRef = useRef<HTMLDivElement | null>(null);
   const [marquee, setMarquee] = useState<SelectionRect | null>(null);
 
   const handleMouseDown = (e: MouseEvent<HTMLDivElement>) => {
-    // Only start marquee selection when clicking empty space inside the shelf
     if (e.button !== 0) return;
-    if ((e.target as HTMLElement).closest('[data-card-id], [data-testid="turn-marker"], button, input')) {
+    if (
+      (e.target as HTMLElement).closest(
+        '[data-card-id], [data-testid="turn-marker"], button, input',
+      )
+    ) {
       return;
     }
 
@@ -89,14 +96,23 @@ export function InitiativeShelf() {
     window.addEventListener('mouseup', onMouseUp);
   };
 
+  const handleInspectCard = (cardId: string) => {
+    // Select card without toggling off, then open Details Inspector
+    setSelection([cardId], 'shelf');
+    openInspector();
+  };
+
   return (
-    <div className="w-full max-w-6xl mx-auto px-4 py-8">
+    <div className="w-full max-w-6xl mx-auto px-3 sm:px-5 py-4 sm:py-6 pb-28 lg:pb-24 space-y-4">
+      {/* Swappable Encounter Pulse & Active Turn Banner */}
+      <ActiveTurnBannerWidget />
+
       <SortableContext items={shelfOrder} strategy={rectSortingStrategy}>
         <div
           ref={shelfRef}
           onMouseDown={handleMouseDown}
           data-testid="initiative-shelf"
-          className="flex flex-wrap justify-center items-start gap-4 min-h-80 p-5 bg-white rounded-xl shadow-inner"
+          className="t-shelf flex flex-col sm:flex-row sm:flex-wrap sm:justify-center items-stretch sm:items-start gap-2.5 sm:gap-4 min-h-64 p-3 sm:p-5 rounded-2xl shadow-sm border transition-colors"
         >
           {shelfOrder.map((id) => {
             if (id === TURN_MARKER_ID) {
@@ -120,6 +136,7 @@ export function InitiativeShelf() {
                 isSelected={isSelected}
                 isHpHidden={isHpHidden}
                 onSelect={(cardId, shift) => selectCard(cardId, 'shelf', shift)}
+                onInspect={handleInspectCard}
                 onUpdate={updateCharacterFields}
                 onContextMenu={(cardId, x, y) => {
                   if (!selectedIds.includes(cardId)) {
@@ -127,19 +144,35 @@ export function InitiativeShelf() {
                   }
                   setContextMenu({ x, y });
                 }}
-                onOpenNotes={(cardId) => {
-                  selectCard(cardId, 'shelf', false);
-                  setActiveModal('notes');
-                }}
               />
             );
           })}
         </div>
       </SortableContext>
 
-      <ActionToolbar />
+      {/* Clean Add Character CTA below shelf */}
+      <div className="flex flex-col items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => {
+            // Explicitly add a blank character onto the shelf
+            clearSelection();
+            addBlankOrSelectedCharacter();
+          }}
+          className="inline-flex items-center gap-1.5 bg-green-600 hover:bg-green-700 text-white font-bold py-2.5 px-5 rounded-xl shadow-sm transition-colors cursor-pointer text-sm"
+        >
+          <Plus className="w-4 h-4" />
+          Add Character
+          <span className="hidden md:inline text-green-100 font-normal text-xs ml-0.5">
+            (A)
+          </span>
+        </button>
+        <p className="text-[11px] text-gray-400 hidden sm:block">
+          Click to select • Double-click any card to view stat block &amp; notes • Right-click for color/image
+        </p>
+      </div>
 
-      {/* Drag-to-select marquee box */}
+      {/* Desktop marquee drag-to-select box */}
       {marquee && (
         <div
           style={{

@@ -62,11 +62,16 @@ export function Dnd5eStatBlock({ character, onRoll }: StatBlockViewProps) {
   );
   const skillEntries = Object.entries(sb.skills);
 
+  const rollWith = (expr: string, detail?: string) => {
+    const prefix = character.name || 'Monster';
+    onRoll(expr, detail ? `${prefix} — ${detail}` : prefix);
+  };
+
   return (
-    <div className="bg-[#fdf8ee] border border-amber-200 rounded-lg p-5 text-gray-900 space-y-3 shadow-inner">
+    <div className="bg-[#fdf8ee] border border-amber-200 rounded-lg p-4 sm:p-5 text-gray-900 space-y-3 shadow-inner">
       {/* Header */}
       <div>
-        <h3 className="text-2xl font-bold text-[#822000] tracking-tight leading-tight">
+        <h3 className="text-xl sm:text-2xl font-bold text-[#822000] tracking-tight leading-tight">
           {character.name || 'Unnamed Monster'}
         </h3>
         <p className="text-sm italic text-gray-700 capitalize">{metaLine}</p>
@@ -87,7 +92,7 @@ export function Dnd5eStatBlock({ character, onRoll }: StatBlockViewProps) {
             <RollChip
               label={`(${sb.hitDice})`}
               expression={sb.hitDice.replace(/\s+/g, '')}
-              onRoll={onRoll}
+              onRoll={(expr) => rollWith(expr, 'Hit Dice')}
               className="text-xs"
             />
           )}
@@ -101,7 +106,7 @@ export function Dnd5eStatBlock({ character, onRoll }: StatBlockViewProps) {
       <div className="stat-divider-5e" />
 
       {/* Ability Scores */}
-      <div className="grid grid-cols-6 gap-2 text-center py-1">
+      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center py-1">
         {ABILITY_ORDER.map((abbr) => {
           const score = sb.abilities[abbr];
           const mod = abilityMod(score);
@@ -113,7 +118,7 @@ export function Dnd5eStatBlock({ character, onRoll }: StatBlockViewProps) {
               <RollChip
                 label={`(${modStr})`}
                 expression={`1d20${modStr}`}
-                onRoll={onRoll}
+                onRoll={(expr) => rollWith(expr, `${abbr.toUpperCase()} check`)}
                 className="text-xs mt-0.5"
               />
             </div>
@@ -135,7 +140,7 @@ export function Dnd5eStatBlock({ character, onRoll }: StatBlockViewProps) {
                   key={key}
                   label={`${key.toUpperCase()} ${modStr}`}
                   expression={`1d20${modStr}`}
-                  onRoll={onRoll}
+                  onRoll={(expr) => rollWith(expr, `${key.toUpperCase()} save`)}
                   className="text-xs"
                 />
               );
@@ -153,7 +158,7 @@ export function Dnd5eStatBlock({ character, onRoll }: StatBlockViewProps) {
                   key={skill}
                   label={`${skill} ${modStr}`}
                   expression={`1d20${modStr}`}
-                  onRoll={onRoll}
+                  onRoll={(expr) => rollWith(expr, skill)}
                   className="text-xs"
                 />
               );
@@ -215,20 +220,20 @@ export function Dnd5eStatBlock({ character, onRoll }: StatBlockViewProps) {
       <div className="stat-divider-5e" />
 
       {/* Traits, Spellcasting, Actions, Reactions, Legendary Actions */}
-      <FeatureSection title="Traits" items={sb.traits} italicNames onRoll={onRoll} />
+      <FeatureSection title="Traits" items={sb.traits} italicNames onRoll={rollWith} />
       {sb.spellcasting && sb.spellcasting.length > 0 && (
         <SpellcastingSection
           blocks={sb.spellcasting}
           spellBook={spellBook}
-          onRoll={onRoll}
+          onRoll={rollWith}
         />
       )}
-      <FeatureSection title="Actions" items={sb.actions} onRoll={onRoll} />
-      <FeatureSection title="Reactions" items={sb.reactions} onRoll={onRoll} />
+      <FeatureSection title="Actions" items={sb.actions} onRoll={rollWith} />
+      <FeatureSection title="Reactions" items={sb.reactions} onRoll={rollWith} />
       <FeatureSection
         title="Legendary Actions"
         items={sb.legendaryActions}
-        onRoll={onRoll}
+        onRoll={rollWith}
       />
     </div>
   );
@@ -241,7 +246,7 @@ function SpellcastingSection({
 }: {
   blocks: Dnd5eSpellcastingBlock[];
   spellBook: Record<string, Dnd5eSpellDetails> | null;
-  onRoll: (expr: string) => void;
+  onRoll: (expr: string, label?: string) => void;
 }) {
   return (
     <div className="space-y-3 pt-1">
@@ -308,7 +313,7 @@ function SpellcastingSection({
                           <div className="text-sm text-gray-800">
                             <ClickableRollText
                               text={details.description}
-                              onRoll={onRoll}
+                              onRoll={(expr) => onRoll(expr, details.name)}
                             />
                           </div>
                           {details.higherLevel && (
@@ -316,7 +321,7 @@ function SpellcastingSection({
                               <strong className="not-italic">At Higher Levels:</strong>{' '}
                               <ClickableRollText
                                 text={details.higherLevel}
-                                onRoll={onRoll}
+                                onRoll={(expr) => onRoll(expr, `${details.name} (Upcast)`)}
                               />
                             </div>
                           )}
@@ -347,7 +352,7 @@ function FeatureSection({
   title: string;
   items: Array<{ name: string; description: string }>;
   italicNames?: boolean;
-  onRoll: (expr: string) => void;
+  onRoll: (expr: string, label?: string) => void;
 }) {
   if (!items || items.length === 0) return null;
   return (
@@ -360,7 +365,10 @@ function FeatureSection({
           <span className={`font-bold text-gray-950 ${italicNames ? 'italic' : ''}`}>
             {item.name}.
           </span>{' '}
-          <ClickableRollText text={item.description} onRoll={onRoll} />
+          <ClickableRollText
+            text={item.description}
+            onRoll={(expr) => onRoll(expr, item.name)}
+          />
         </p>
       ))}
     </div>
