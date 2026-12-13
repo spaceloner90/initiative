@@ -25,13 +25,12 @@ export function InitiativeShelf() {
   const selectCard = useTrackerStore((s) => s.selectCard);
   const setSelection = useTrackerStore((s) => s.setSelection);
   const clearSelection = useTrackerStore((s) => s.clearSelection);
-  const openInspector = useTrackerStore((s) => s.openInspector);
+  const inspectCharacter = useTrackerStore((s) => s.inspectCharacter);
   const addBlankOrSelectedCharacter = useTrackerStore(
     (s) => s.addBlankOrSelectedCharacter,
   );
   const updateCharacterFields = useTrackerStore((s) => s.updateCharacterFields);
   const setTurnNumber = useTrackerStore((s) => s.setTurnNumber);
-  const setContextMenu = useTrackerStore((s) => s.setContextMenu);
   const setActiveModal = useTrackerStore((s) => s.setActiveModal);
 
   const shelfRef = useRef<HTMLDivElement | null>(null);
@@ -98,9 +97,8 @@ export function InitiativeShelf() {
   };
 
   const handleInspectCard = (cardId: string) => {
-    // Select card without toggling off, then open Details Inspector
-    setSelection([cardId], 'shelf');
-    openInspector();
+    // Decoupled from selection: opens Details Inspector directly for this card
+    inspectCharacter(cardId);
   };
 
   return (
@@ -139,12 +137,6 @@ export function InitiativeShelf() {
                 onSelect={(cardId, shift) => selectCard(cardId, 'shelf', shift)}
                 onInspect={handleInspectCard}
                 onUpdate={updateCharacterFields}
-                onContextMenu={(cardId, x, y) => {
-                  if (!selectedIds.includes(cardId)) {
-                    selectCard(cardId, 'shelf', false);
-                  }
-                  setContextMenu({ x, y });
-                }}
               />
             );
           })}
@@ -211,12 +203,6 @@ export function InitiativeShelf() {
               Del
             </kbd>{' '}
             Remove
-          </span>
-          <span>
-            <kbd className="px-1 py-0.5 font-mono text-[10px] rounded border border-current/25 bg-black/5">
-              Right-click
-            </kbd>{' '}
-            Style
           </span>
           <button
             type="button"

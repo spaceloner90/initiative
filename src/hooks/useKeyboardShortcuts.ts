@@ -16,10 +16,6 @@ export function useKeyboardShortcuts(onTriggerD20: () => void) {
         target?.getAttribute('contenteditable') === 'true';
 
       if (event.key === 'Escape') {
-        if (state.contextMenu) {
-          state.setContextMenu(null);
-          return;
-        }
         if (state.activeModal !== 'none') {
           state.setActiveModal('none');
           return;
@@ -40,7 +36,7 @@ export function useKeyboardShortcuts(onTriggerD20: () => void) {
         return;
       }
 
-      if (state.activeModal !== 'none' || state.contextMenu || isTyping) {
+      if (state.activeModal !== 'none' || isTyping) {
         return;
       }
 

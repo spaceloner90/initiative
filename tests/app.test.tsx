@@ -141,11 +141,23 @@ describe('Initiative Tracker UI feature tests', () => {
     expect(within(inspector).getByText('Nimble Escape.')).toBeInTheDocument();
     expect(within(inspector).getByText('Scimitar.')).toBeInTheDocument();
 
-    // Click structured Stealth +6 skill roll chip -> logs named roll label + expression
+    // Click structured Stealth +6 skill roll chip -> logs named roll + shows toast & Log unread alert
     fireEvent.click(within(inspector).getByRole('button', { name: 'Stealth +6' }));
     const logDisplay = screen.getByTestId('log-display');
     expect(within(logDisplay).getByText('Goblin 1 — Stealth')).toBeInTheDocument();
     expect(within(logDisplay).getByText('(1d20+6)')).toBeInTheDocument();
+    expect(screen.getByTestId('toast-notification')).toHaveTextContent(
+      /Goblin 1 — Stealth/,
+    );
+    const mobileNav = screen.getByRole('navigation', { name: 'Mobile navigation' });
+    expect(
+      within(mobileNav).getByRole('button', { name: /Log/i }),
+    ).toHaveAttribute('data-unread', '1');
+    // Visiting Log tab clears the unread alert
+    fireEvent.click(within(mobileNav).getByRole('button', { name: /Log/i }));
+    expect(
+      within(mobileNav).getByRole('button', { name: /Log/i }),
+    ).not.toHaveAttribute('data-unread');
 
     // Switch to Edit Notes, add custom note & save
     fireEvent.click(within(inspector).getByRole('button', { name: 'Edit Notes' }));
@@ -232,10 +244,10 @@ describe('Initiative Tracker UI feature tests', () => {
     fireEvent.click(within(inspector).getByRole('button', { name: 'Cancel' }));
   });
 
-  it('supports Follow Active Turn in DetailsInspector, updates Active Turn banner on Next/Last Turn, and live-updates on single-click', () => {
+  it('updates Active Turn banner on Next/Last Turn, shows clean empty DetailsInspector without Follow Turn, and live-updates on single-click', () => {
     render(<App />);
 
-    // Open Inspector with nothing selected -> Follow Active Turn displays Goblin 1
+    // Open Inspector with nothing selected -> shows clean empty state (Follow Turn removed)
     fireEvent.click(
       within(screen.getByRole('banner')).getByRole('button', { name: 'Details' }),
     );
@@ -244,12 +256,12 @@ describe('Initiative Tracker UI feature tests', () => {
     const nextBtn = screen.getByRole('button', { name: 'Next Turn' });
     const prevBtn = screen.getByRole('button', { name: 'Last Turn' });
 
+    expect(within(inspector).getByText('No character selected')).toBeInTheDocument();
+
     // Initial state: [TURN_MARKER, Goblin 1, Goblin 2, Goblin 3, Hector]
     expect(within(banner).getByText('Round 1 · Up First')).toBeInTheDocument();
     expect(within(banner).getByText('Goblin 1')).toBeInTheDocument();
     expect(within(banner).getByText('Goblin 2')).toBeInTheDocument();
-    expect(within(inspector).getAllByText('Goblin 1').length).toBeGreaterThan(0);
-    expect(within(inspector).getByText('Active Turn')).toBeInTheDocument();
 
     // 1st Next Turn steps off Round Marker -> Goblin 1 is now Active Turn (Next: Goblin 2)
     fireEvent.click(nextBtn);
@@ -257,33 +269,60 @@ describe('Initiative Tracker UI feature tests', () => {
     expect(within(banner).getByText('Goblin 1')).toBeInTheDocument();
     expect(within(banner).getByText('Goblin 2')).toBeInTheDocument();
 
-    // 2nd Next Turn advances to Goblin 2 (Next: Goblin 3) — both banner & Follow Turn update!
+    // 2nd Next Turn advances to Goblin 2 (Next: Goblin 3)
     fireEvent.click(nextBtn);
     expect(within(banner).getByText('Goblin 2')).toBeInTheDocument();
     expect(within(banner).getByText('Goblin 3')).toBeInTheDocument();
-    expect(within(inspector).getAllByText('Goblin 2').length).toBeGreaterThan(0);
 
     // 3rd Next Turn advances to Goblin 3 (Next: Hector the Well-Endowed)
     fireEvent.click(nextBtn);
     expect(within(banner).getByText('Goblin 3')).toBeInTheDocument();
     expect(within(banner).getByText('Hector the Well-Endowed')).toBeInTheDocument();
-    expect(within(inspector).getAllByText('Goblin 3').length).toBeGreaterThan(0);
 
     // Last Turn rewinds back to Goblin 2 (Next: Goblin 3)
     fireEvent.click(prevBtn);
     expect(within(banner).getByText('Goblin 2')).toBeInTheDocument();
     expect(within(banner).getByText('Goblin 3')).toBeInTheDocument();
-    expect(within(inspector).getAllByText('Goblin 2').length).toBeGreaterThan(0);
 
-    // Single-click Goblin 1 on shelf -> Inspector overrides Follow Turn with explicit selection
+    // Single-click Goblin 1 on shelf -> Inspector live-updates immediately
     const shelf = screen.getByTestId('initiative-shelf');
     const goblin1Wrapper = within(shelf)
       .getAllByText('Goblin 1')[0]
       .closest('[data-card-id]') as HTMLElement;
     fireEvent.click(goblin1Wrapper.firstElementChild!);
-
     expect(within(inspector).getAllByText('Goblin 1').length).toBeGreaterThan(0);
-    expect(within(inspector).queryByText('Active Turn')).not.toBeInTheDocument();
+
+    // Clicking Style in SelectionActionBar opens Appearance controls immediately
+    const actionBar = screen.getByRole('toolbar', { name: 'Selected character actions' });
+    fireEvent.click(within(actionBar).getByRole('button', { name: 'Style' }));
+    expect(within(inspector).getByLabelText('Image URL')).toBeInTheDocument();
+
+    // Clearing selection keeps Goblin 1 open in DetailsInspector (decoupled from transient selection!)
+    fireEvent.click(within(actionBar).getByRole('button', { name: 'Clear selection' }));
+    expect(within(inspector).getAllByText('Goblin 1').length).toBeGreaterThan(0);
+    expect(
+      screen.queryByRole('toolbar', { name: 'Selected character actions' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('prompts for confirmation before rolling initiatives when combat has already progressed', () => {
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    render(<App />);
+
+    // Advance turn so turnNumber becomes 2
+    fireEvent.click(screen.getByRole('button', { name: 'Next Turn' }));
+    expect(useTrackerStore.getState().turnNumber).toBe(2);
+
+    // Clicking Roll Initiatives asks for confirmation; cancelling keeps Round 2 intact
+    fireEvent.click(screen.getByRole('button', { name: 'Roll Initiatives' }));
+    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    expect(useTrackerStore.getState().turnNumber).toBe(2);
+
+    // Confirming rolls initiatives and resets to Round 1
+    confirmSpy.mockReturnValue(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Roll Initiatives' }));
+    expect(useTrackerStore.getState().turnNumber).toBe(1);
+    confirmSpy.mockRestore();
   });
 
   it('switches swappable color themes and toggles aesthetic widgets without mutating tracker state', () => {

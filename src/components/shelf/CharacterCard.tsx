@@ -4,6 +4,7 @@ import { GripVertical } from 'lucide-react';
 import { useEffect, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { evaluateMathExpression } from '../../dice/parser';
 import type { CharacterData } from '../../domain/types';
+import { useLongPress } from '../../hooks/useLongPress';
 import { SmartPortrait } from '../common/SmartPortrait';
 
 interface CharacterCardProps {
@@ -13,7 +14,6 @@ interface CharacterCardProps {
   onSelect: (id: string, shiftKey: boolean) => void;
   onInspect: (id: string) => void;
   onUpdate: (id: string, patch: Partial<CharacterData>) => void;
-  onContextMenu: (id: string, x: number, y: number) => void;
 }
 
 function InlineEditableNumber({
@@ -132,7 +132,6 @@ export function CharacterCard({
   onSelect,
   onInspect,
   onUpdate,
-  onContextMenu,
 }: CharacterCardProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({
@@ -156,8 +155,13 @@ export function CharacterCard({
     }
   };
 
+  const { handlers: longPressHandlers, consumeLongPressClick } = useLongPress(
+    () => onInspect(character.id),
+  );
+
   const handleCardClick = (e: MouseEvent<HTMLDivElement>) => {
     if (editingName) return;
+    if (consumeLongPressClick()) return;
     // Don't toggle selection off on the 2nd click of a double-click
     if (e.detail >= 2) return;
     onSelect(character.id, e.shiftKey);
@@ -167,11 +171,6 @@ export function CharacterCard({
     if (editingName) return;
     e.stopPropagation();
     onInspect(character.id);
-  };
-
-  const handleContextMenu = (e: MouseEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    onContextMenu(character.id, e.clientX, e.clientY);
   };
 
   const damageTaken = character.totalHp - character.hp;
@@ -196,7 +195,6 @@ export function CharacterCard({
         {...listeners}
         onClick={handleCardClick}
         onDoubleClick={handleCardDoubleClick}
-        onContextMenu={handleContextMenu}
         className={`hidden sm:flex relative rounded-xl w-44 min-h-64 shadow-lg flex-col justify-between p-2.5 text-white cursor-grab active:cursor-grabbing transition-all overflow-hidden ${
           character.bgColor
         } ${isSelected ? 'card-highlighted z-10' : 'hover:-translate-y-1'}`}
@@ -350,9 +348,10 @@ export function CharacterCard({
 
       {/* MOBILE COMPACT ROW VIEW (< sm) */}
       <div
+        {...longPressHandlers}
         onClick={handleCardClick}
         onDoubleClick={handleCardDoubleClick}
-        className={`flex sm:hidden relative rounded-xl p-2.5 text-white shadow-md items-center gap-2.5 overflow-hidden transition-all ${
+        className={`flex sm:hidden relative rounded-xl p-2.5 text-white shadow-md items-center gap-2.5 overflow-hidden transition-all active:brightness-95 ${
           character.bgColor
         } ${isSelected ? 'ring-4 ring-blue-500 scale-[1.01]' : ''}`}
       >

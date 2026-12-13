@@ -15,8 +15,7 @@ export function ActiveTurnBannerWidget() {
   const characters = useTrackerStore((s) => s.characters);
   const turnNumber = useTrackerStore((s) => s.turnNumber);
   const isHpHidden = useTrackerStore((s) => s.isHpHidden);
-  const setSelection = useTrackerStore((s) => s.setSelection);
-  const openInspector = useTrackerStore((s) => s.openInspector);
+  const inspectCharacter = useTrackerStore((s) => s.inspectCharacter);
 
   const { isAtRoundBoundary, queue, active, onDeck, nextStartsNewRound } = useMemo(
     () => getTurnOrderState(shelfOrder, characters),
@@ -50,10 +49,7 @@ export function ActiveTurnBannerWidget() {
       {/* Active Combatant */}
       <button
         type="button"
-        onClick={() => {
-          setSelection([active.id], 'shelf');
-          openInspector();
-        }}
+        onClick={() => inspectCharacter(active.id)}
         title="Inspect active turn combatant"
         className="flex items-center gap-2.5 min-w-0 text-left group cursor-pointer"
       >
@@ -110,10 +106,7 @@ export function ActiveTurnBannerWidget() {
         {onDeck && (
           <button
             type="button"
-            onClick={() => {
-              setSelection([onDeck.id], 'shelf');
-              openInspector();
-            }}
+            onClick={() => inspectCharacter(onDeck.id)}
             className="hidden md:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg t-btn-soft border transition-colors cursor-pointer max-w-[200px]"
             title={`Up next: ${onDeck.name}`}
           >

@@ -7,14 +7,15 @@ import {
   EyeOff,
   FileText,
   Keyboard,
+  ListOrdered,
   MoreVertical,
   ScrollText,
   Trash2,
-  Zap,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { TURN_MARKER_ID } from '../../domain/types';
 import { useTrackerStore } from '../../state/useTrackerStore';
 import { ThemeSwitcher } from '../../theme/ThemeSwitcher';
 
@@ -24,6 +25,8 @@ interface TopHeaderProps {
 
 export function TopHeader({ onTriggerD20 }: TopHeaderProps) {
   const turnNumber = useTrackerStore((s) => s.turnNumber);
+  const shelfOrder = useTrackerStore((s) => s.shelfOrder);
+  const characters = useTrackerStore((s) => s.characters);
   const isHpHidden = useTrackerStore((s) => s.isHpHidden);
   const isInspectorOpen = useTrackerStore((s) => s.isInspectorOpen);
   const isCompendiumOpen = useTrackerStore((s) => s.isCompendiumOpen);
@@ -67,6 +70,23 @@ export function TopHeader({ onTriggerD20 }: TopHeaderProps) {
     setEditingRound(false);
     const parsed = parseInt(roundDraft, 10);
     setTurnNumber(Number.isNaN(parsed) || parsed < 1 ? 1 : parsed);
+  };
+
+  const handleRollInitiatives = () => {
+    const hasProgress =
+      turnNumber > 1 ||
+      shelfOrder.some(
+        (id) => id !== TURN_MARKER_ID && (characters[id]?.initiative ?? 0) !== 0,
+      );
+    if (
+      hasProgress &&
+      !window.confirm(
+        'Roll new initiatives for everyone? This will overwrite current initiative values, re-sort the tracker, and reset to Round 1.',
+      )
+    ) {
+      return;
+    }
+    rollInitiatives();
   };
 
   return (
@@ -114,7 +134,7 @@ export function TopHeader({ onTriggerD20 }: TopHeaderProps) {
           onClick={lastTurn}
           title="Last Turn (Backspace)"
           aria-label="Last Turn"
-          className="inline-flex items-center justify-center gap-1 bg-amber-500 hover:bg-amber-600 text-white font-bold h-9 px-2.5 sm:px-3 rounded-lg text-xs sm:text-sm shadow-xs transition-colors cursor-pointer"
+          className="inline-flex items-center justify-center gap-1 bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-bold h-9 px-2 sm:px-3 rounded-lg text-xs sm:text-sm border border-amber-700/20 shadow-sm transition-all cursor-pointer"
         >
           <ChevronLeft className="w-4 h-4" />
           <span className="hidden md:inline">Prev</span>
@@ -131,7 +151,7 @@ export function TopHeader({ onTriggerD20 }: TopHeaderProps) {
           onClick={nextTurn}
           title="Next Turn (Space)"
           aria-label="Next Turn"
-          className="t-btn-accent inline-flex items-center justify-center gap-1 font-bold h-9 px-3 sm:px-4 rounded-lg text-xs sm:text-sm shadow-xs transition-colors cursor-pointer"
+          className="t-btn-accent inline-flex items-center justify-center gap-1 font-bold h-9 px-2.5 sm:px-4 rounded-lg text-xs sm:text-sm border border-black/15 shadow-sm active:scale-95 transition-all cursor-pointer"
         >
           <span>Next</span>
           <span className="hidden sm:inline">Turn</span>
@@ -146,12 +166,13 @@ export function TopHeader({ onTriggerD20 }: TopHeaderProps) {
 
         <button
           type="button"
-          onClick={rollInitiatives}
-          title="Roll Initiatives for all characters"
+          onClick={handleRollInitiatives}
+          title="Roll Initiatives for all characters and sort turn order"
           aria-label="Roll Initiatives"
-          className="inline-flex items-center justify-center gap-1.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-bold h-9 px-2.5 sm:px-3.5 rounded-lg text-xs sm:text-sm shadow-xs transition-all cursor-pointer"
+          className="inline-flex items-center justify-center gap-1 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 active:scale-95 text-white font-bold h-9 px-2 sm:px-3.5 rounded-lg text-xs sm:text-sm border border-purple-900/25 shadow-sm transition-all cursor-pointer whitespace-nowrap"
         >
-          <Zap className="w-4 h-4" />
+          <ListOrdered className="w-3.5 h-3.5 sm:w-4 sm:h-4 flex-shrink-0" />
+          <span className="sm:hidden">Init</span>
           <span className="hidden sm:inline">Roll Init</span>
         </button>
       </div>
@@ -163,9 +184,9 @@ export function TopHeader({ onTriggerD20 }: TopHeaderProps) {
           onClick={toggleHpHidden}
           title={isHpHidden ? 'Show HP' : 'Hide HP (Damage Mode)'}
           aria-label={isHpHidden ? 'Show HP' : 'Hide HP'}
-          className={`inline-flex items-center justify-center gap-1.5 h-9 px-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+          className={`inline-flex items-center justify-center gap-1.5 h-9 px-2 sm:px-2.5 rounded-lg text-xs font-bold shadow-xs active:scale-95 transition-all cursor-pointer ${
             isHpHidden
-              ? 'bg-cyan-600 hover:bg-cyan-700 text-white'
+              ? 'bg-cyan-600 hover:bg-cyan-500 text-white border border-cyan-800/25'
               : 't-btn-soft border'
           }`}
         >
@@ -178,7 +199,7 @@ export function TopHeader({ onTriggerD20 }: TopHeaderProps) {
           onClick={onTriggerD20}
           title="Roll 3D d20 (R)"
           aria-label="Roll d20"
-          className="t-accent-pill inline-flex items-center justify-center gap-1 h-9 px-2.5 rounded-lg text-xs font-bold border border-current/20 hover:opacity-90 transition-opacity cursor-pointer"
+          className="t-accent-pill inline-flex items-center justify-center gap-1 h-9 px-2 sm:px-2.5 rounded-lg text-xs font-bold border border-current/30 shadow-xs hover:brightness-95 active:scale-95 transition-all cursor-pointer"
         >
           <Dices className="w-4 h-4" />
           <span className="hidden sm:inline">d20</span>
@@ -196,9 +217,9 @@ export function TopHeader({ onTriggerD20 }: TopHeaderProps) {
             type="button"
             onClick={toggleInspector}
             aria-pressed={isInspectorOpen}
-            className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-xs font-bold shadow-xs active:scale-95 transition-all cursor-pointer ${
               isInspectorOpen
-                ? 't-btn-accent shadow-xs'
+                ? 't-btn-accent border border-black/15'
                 : 't-btn-soft border'
             }`}
           >
@@ -209,9 +230,9 @@ export function TopHeader({ onTriggerD20 }: TopHeaderProps) {
             type="button"
             onClick={toggleCompendium}
             aria-pressed={isCompendiumOpen}
-            className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-xs font-bold shadow-xs active:scale-95 transition-all cursor-pointer ${
               isCompendiumOpen
-                ? 't-round-pill shadow-xs'
+                ? 't-round-pill border border-black/20'
                 : 't-btn-soft border'
             }`}
           >
@@ -222,9 +243,9 @@ export function TopHeader({ onTriggerD20 }: TopHeaderProps) {
             type="button"
             onClick={toggleLog}
             aria-pressed={isLogOpen}
-            className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-xs font-bold shadow-xs active:scale-95 transition-all cursor-pointer ${
               isLogOpen
-                ? 't-round-pill shadow-xs'
+                ? 't-round-pill border border-black/20'
                 : 't-btn-soft border'
             }`}
           >
@@ -240,7 +261,7 @@ export function TopHeader({ onTriggerD20 }: TopHeaderProps) {
             aria-label="More options"
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((o) => !o)}
-            className="t-btn-soft border inline-flex items-center justify-center w-9 h-9 rounded-lg transition-colors cursor-pointer"
+            className="t-btn-soft border shadow-xs active:scale-95 inline-flex items-center justify-center w-9 h-9 rounded-lg transition-all cursor-pointer"
           >
             <MoreVertical className="w-4 h-4" />
           </button>

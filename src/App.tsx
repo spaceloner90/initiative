@@ -11,10 +11,10 @@ import { lazy, Suspense, useCallback, useEffect } from 'react';
 import { CompendiumDrawer } from './components/compendium/CompendiumDrawer';
 import { DetailsInspector } from './components/inspector/DetailsInspector';
 import { MobileBottomNav } from './components/layout/MobileBottomNav';
+import { ToastHost } from './components/layout/ToastHost';
 import { TopHeader } from './components/layout/TopHeader';
 import { CombatLogDrawer } from './components/log/CombatLogDrawer';
 import { CompendiumDataModal } from './components/modals/CompendiumDataModal';
-import { ContextMenu } from './components/modals/ContextMenu';
 import { ShortcutsModal } from './components/modals/ShortcutsModal';
 import { StatusModal } from './components/modals/StatusModal';
 import { InitiativeShelf } from './components/shelf/InitiativeShelf';
@@ -127,14 +127,16 @@ export default function App() {
         {/* Floating Contextual Selection Action Bar */}
         <SelectionActionBar />
 
+        {/* Non-blocking Roll & Cross-Tab Action Toast */}
+        <ToastHost />
+
         {/* Mobile Bottom Navigation Bar (< lg) */}
         <MobileBottomNav />
 
-        {/* Modals & Desktop Right-Click Context Menu */}
+        {/* Modals */}
         <StatusModal />
         <CompendiumDataModal />
         <ShortcutsModal />
-        <ContextMenu />
 
         {/* Lazy-loaded 3D d20 Modal */}
         {activeModal === 'dice3d' && (

@@ -3,6 +3,7 @@ import { BookmarkPlus, Download, Loader2, Lock, Plus, X } from 'lucide-react';
 import { useMemo, useRef } from 'react';
 import { matchesChallengeFilter } from '../../domain/challenge';
 import type { CharacterData } from '../../domain/types';
+import { useLongPress } from '../../hooks/useLongPress';
 import {
   useTrackerStore,
   type CompendiumSort,
@@ -26,7 +27,6 @@ function CompendiumRow({
   onInspect,
   onAddToShelf,
   onCopyToLibrary,
-  onContextMenu,
 }: {
   item: DisplayItem;
   isSelected: boolean;
@@ -36,25 +36,24 @@ function CompendiumRow({
   onInspect: (item: DisplayItem) => void;
   onAddToShelf: (entry: CharacterData) => void;
   onCopyToLibrary: (entry: CharacterData) => void;
-  onContextMenu: (id: string, x: number, y: number) => void;
 }) {
   const { entry, isReadOnly, sourceLabel } = item;
   const systemPlugin = getGameSystem(entry.system);
+  const { handlers: longPressHandlers, consumeLongPressClick } = useLongPress(
+    () => onInspect(item),
+  );
 
   return (
     <div
+      {...longPressHandlers}
       onClick={(e) => {
+        if (consumeLongPressClick()) return;
         if (e.detail >= 2) return;
         onSelect(item, e.shiftKey);
       }}
       onDoubleClick={(e) => {
         e.stopPropagation();
         onInspect(item);
-      }}
-      onContextMenu={(e) => {
-        if (isReadOnly) return;
-        e.preventDefault();
-        onContextMenu(entry.id, e.clientX, e.clientY);
       }}
       className={`group flex items-center gap-2.5 p-2 rounded-lg border cursor-pointer transition-colors select-none min-h-[58px] ${
         isSelected
@@ -122,7 +121,7 @@ function CompendiumRow({
               onCopyToLibrary(entry);
             }}
             onDoubleClick={(e) => e.stopPropagation()}
-            className="inline-flex items-center justify-center w-8 h-8 rounded-lg text-indigo-600 hover:bg-indigo-100 transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 active:scale-95 shadow-xs transition-all cursor-pointer"
           >
             <BookmarkPlus className="w-4 h-4" />
           </button>
@@ -136,7 +135,7 @@ function CompendiumRow({
             onAddToShelf(entry);
           }}
           onDoubleClick={(e) => e.stopPropagation()}
-          className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-green-600 hover:bg-green-700 text-white transition-colors cursor-pointer"
+          className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-green-800/20 bg-green-600 hover:bg-green-500 active:scale-95 text-white shadow-xs transition-all cursor-pointer"
         >
           <Plus className="w-4 h-4" />
         </button>
@@ -189,8 +188,7 @@ export function CompendiumDrawer() {
   const setMaxChallenge = useTrackerStore((s) => s.setMaxChallenge);
   const selectCard = useTrackerStore((s) => s.selectCard);
   const selectReferenceCard = useTrackerStore((s) => s.selectReferenceCard);
-  const setSelection = useTrackerStore((s) => s.setSelection);
-  const openInspector = useTrackerStore((s) => s.openInspector);
+  const inspectCharacter = useTrackerStore((s) => s.inspectCharacter);
   const spawnEntryToShelf = useTrackerStore((s) => s.spawnEntryToShelf);
   const copyEntryToLibrary = useTrackerStore((s) => s.copyEntryToLibrary);
   const importReferencePackToLibrary = useTrackerStore(
@@ -198,7 +196,6 @@ export function CompendiumDrawer() {
   );
   const openReferencePreview = useTrackerStore((s) => s.openReferencePreview);
   const setActiveModal = useTrackerStore((s) => s.setActiveModal);
-  const setContextMenu = useTrackerStore((s) => s.setContextMenu);
 
   const scrollParentRef = useRef<HTMLDivElement | null>(null);
 
@@ -299,8 +296,7 @@ export function CompendiumDrawer() {
     if (item.isReadOnly) {
       openReferencePreview(item.entry, item.sourceLabel);
     } else {
-      setSelection([item.entry.id], 'compendium');
-      openInspector();
+      inspectCharacter(item.entry.id);
     }
   };
 
@@ -518,12 +514,6 @@ export function CompendiumDrawer() {
                     onInspect={handleInspectItem}
                     onAddToShelf={(entry) => spawnEntryToShelf(entry)}
                     onCopyToLibrary={(entry) => copyEntryToLibrary(entry)}
-                    onContextMenu={(id, x, y) => {
-                      if (!selectedIds.includes(id)) {
-                        selectCard(id, 'compendium', false);
-                      }
-                      setContextMenu({ x, y });
-                    }}
                   />
                 </div>
               );

@@ -42,6 +42,18 @@ export type ActiveModal =
 export type CompendiumSearchScope = 'tab' | 'all';
 export type CompendiumSort = 'name' | 'cr-asc' | 'cr-desc';
 
+export interface ToastNotification {
+  id: string;
+  kind: 'roll' | 'tracker' | 'library' | 'info';
+  title: string;
+  subtitle?: string;
+  targetTab?: MobileTab;
+}
+
+export type InspectedTarget =
+  | { kind: 'character'; id: string }
+  | { kind: 'reference'; entry: CharacterData; packName: string };
+
 const MAX_LOG_ENTRIES = 100;
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 1.5;
@@ -66,6 +78,7 @@ function makeLogEntry(
 }
 
 let metaSaveTimer: ReturnType<typeof setTimeout> | null = null;
+let toastDismissTimer: ReturnType<typeof setTimeout> | null = null;
 const inFlightPackFetches = new Map<string, Promise<void>>();
 
 function scheduleMetaPersist(getState: () => TrackerState): void {
@@ -98,10 +111,13 @@ export interface TrackerState {
 
   isHpHidden: boolean;
   isInspectorOpen: boolean;
-  followActiveTurn: boolean;
+  inspectedTarget: InspectedTarget | null;
+  inspectorOpenAppearanceSignal: number;
   isCompendiumOpen: boolean;
   isLogOpen: boolean;
   mobileActiveTab: MobileTab;
+  toast: ToastNotification | null;
+  unreadTabAlerts: Partial<Record<MobileTab, number>>;
   zoom: number;
 
   // Compendium & Reference Packs (read-only, in-memory)
@@ -119,7 +135,6 @@ export interface TrackerState {
   logs: LogEntry[];
 
   activeModal: ActiveModal;
-  contextMenu: { x: number; y: number } | null;
 
   // Lifecycle
   initialize: () => Promise<void>;
@@ -149,7 +164,9 @@ export interface TrackerState {
   spawnEntryToShelf: (source: CharacterData) => CharacterData;
   copyCompendiumToShelf: (compendiumCharId: string) => void;
   saveSelectedToLibrary: () => void;
+  inspectCharacter: (id: string) => void;
   openNotesForSelection: () => void;
+  openAppearanceForSelection: () => void;
 
   // Character mutations
   updateCharacterFields: (id: string, patch: Partial<CharacterData>) => void;
@@ -187,13 +204,13 @@ export interface TrackerState {
   toggleInspector: () => void;
   openInspector: () => void;
   closeInspector: () => void;
-  toggleFollowActiveTurn: () => void;
   toggleCompendium: () => void;
   toggleLog: () => void;
   openLog: () => void;
   setMobileActiveTab: (tab: MobileTab) => void;
+  showToast: (toast: Omit<ToastNotification, 'id'>) => void;
+  dismissToast: () => void;
   setActiveModal: (modal: ActiveModal) => void;
-  setContextMenu: (pos: { x: number; y: number } | null) => void;
   zoomIn: () => void;
   zoomOut: () => void;
 }
@@ -212,10 +229,13 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
 
   isHpHidden: false,
   isInspectorOpen: false,
-  followActiveTurn: true,
+  inspectedTarget: null,
+  inspectorOpenAppearanceSignal: 0,
   isCompendiumOpen: false,
   isLogOpen: false,
   mobileActiveTab: 'tracker',
+  toast: null,
+  unreadTabAlerts: {},
   zoom: 1,
 
   activeCompendiumTab: 'library',
@@ -232,7 +252,6 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
   logs: [],
 
   activeModal: 'none',
-  contextMenu: null,
 
   initialize: async () => {
     try {
@@ -333,9 +352,13 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
       minChallenge: '',
       maxChallenge: '',
       previewReference: null,
+      inspectedTarget: null,
+      isInspectorOpen: false,
       logs: [welcomeLog],
       activeModal: 'none',
-      contextMenu: null,
+      toast: null,
+      unreadTabAlerts: {},
+      mobileActiveTab: 'tracker',
     });
 
     await putCharactersBulk(Object.values(defaults.characters));
@@ -374,7 +397,6 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
       selectedIds: s.selectedZone === 'shelf' ? [] : s.selectedIds,
       selectedZone: s.selectedZone === 'shelf' ? null : s.selectedZone,
       logs: [...s.logs, logEntry].slice(-MAX_LOG_ENTRIES),
-      contextMenu: null,
     }));
 
     await deleteCharactersBulk(toRemove);
@@ -419,7 +441,6 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
       selectedIds: s.selectedZone === 'compendium' ? [] : s.selectedIds,
       selectedZone: s.selectedZone === 'compendium' ? null : s.selectedZone,
       logs: [...s.logs, logEntry].slice(-MAX_LOG_ENTRIES),
-      contextMenu: null,
     }));
 
     await deleteCharactersBulk(toRemove);
@@ -469,6 +490,9 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
         selectedZone: zone,
         selectedReferences: {},
         previewReference: null,
+        ...(state.isInspectorOpen
+          ? { inspectedTarget: { kind: 'character', id } }
+          : {}),
       };
     });
   },
@@ -514,6 +538,9 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
         selectedZone: 'reference',
         selectedReferences: { [id]: refObj },
         previewReference: refObj,
+        ...(state.isInspectorOpen
+          ? { inspectedTarget: { kind: 'reference', entry, packName } }
+          : {}),
       };
     });
   },
@@ -815,7 +842,19 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
     set((s) => ({
       characters: { ...s.characters, [copy.id]: copy },
       shelfOrder: [...s.shelfOrder, copy.id],
+      unreadTabAlerts:
+        s.mobileActiveTab !== 'tracker'
+          ? {
+              ...s.unreadTabAlerts,
+              tracker: (s.unreadTabAlerts.tracker ?? 0) + 1,
+            }
+          : s.unreadTabAlerts,
     }));
+    get().showToast({
+      kind: 'tracker',
+      title: `Added "${copy.name || 'Unnamed'}" to Tracker`,
+      targetTab: 'tracker',
+    });
     void putCharacter(copy);
     scheduleMetaPersist(get);
     return copy;
@@ -861,16 +900,38 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
     set((s) => ({
       characters: nextChars,
       compendiumOrder: [...copies.map((c) => c.id), ...s.compendiumOrder],
+      unreadTabAlerts:
+        s.mobileActiveTab !== 'compendium'
+          ? {
+              ...s.unreadTabAlerts,
+              compendium: (s.unreadTabAlerts.compendium ?? 0) + copies.length,
+            }
+          : s.unreadTabAlerts,
     }));
     void putCharactersBulk(copies);
+    const savedMsg =
+      copies.length === 1
+        ? `Saved "${copies[0].name || 'Unnamed'}" to My Library`
+        : `Saved ${copies.length} characters to My Library`;
     get().addLog({
       kind: 'system',
-      message:
-        copies.length === 1
-          ? `Saved "${copies[0].name || 'Unnamed'}" to My Library.`
-          : `Saved ${copies.length} characters to My Library.`,
+      message: `${savedMsg}.`,
+    });
+    get().showToast({
+      kind: 'library',
+      title: savedMsg,
+      targetTab: 'compendium',
     });
     scheduleMetaPersist(get);
+  },
+
+  inspectCharacter: (id) => {
+    set({
+      inspectedTarget: { kind: 'character', id },
+      previewReference: null,
+      isInspectorOpen: true,
+      mobileActiveTab: 'details',
+    });
   },
 
   openNotesForSelection: () => {
@@ -883,6 +944,9 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
       const ref = state.selectedReferences[state.selectedIds[0]];
       set({
         previewReference: ref ?? null,
+        inspectedTarget: ref
+          ? { kind: 'reference', entry: ref.entry, packName: ref.packName }
+          : state.inspectedTarget,
         isInspectorOpen: true,
         mobileActiveTab: 'details',
       });
@@ -890,9 +954,17 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
     }
     set({
       previewReference: null,
+      inspectedTarget: { kind: 'character', id: state.selectedIds[0] },
       isInspectorOpen: true,
       mobileActiveTab: 'details',
     });
+  },
+
+  openAppearanceForSelection: () => {
+    get().openNotesForSelection();
+    set((s) => ({
+      inspectorOpenAppearanceSignal: s.inspectorOpenAppearanceSignal + 1,
+    }));
   },
 
   updateCharacterFields: (id, patch) => {
@@ -986,14 +1058,13 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
       dirty.push(updated);
     }
 
-    set({ characters: nextChars, contextMenu: null });
+    set({ characters: nextChars });
     await putCharactersBulk(dirty);
   },
 
   applyImageUrlToSelected: (url) => {
     const trimmed = url.trim();
     if (!trimmed) {
-      set({ contextMenu: null });
       return;
     }
     const state = get();
@@ -1008,7 +1079,7 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
       dirty.push(updated);
     }
 
-    set({ characters: nextChars, contextMenu: null });
+    set({ characters: nextChars });
     void putCharactersBulk(dirty);
   },
 
@@ -1026,7 +1097,7 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
       dirty.push(updated);
     }
 
-    set({ characters: nextChars, contextMenu: null });
+    set({ characters: nextChars });
     await putCharactersBulk(dirty);
   },
 
@@ -1112,11 +1183,24 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
     set((s) => ({
       characters: { ...s.characters, [copy.id]: copy },
       compendiumOrder: [copy.id, ...s.compendiumOrder],
+      unreadTabAlerts:
+        s.mobileActiveTab !== 'compendium'
+          ? {
+              ...s.unreadTabAlerts,
+              compendium: (s.unreadTabAlerts.compendium ?? 0) + 1,
+            }
+          : s.unreadTabAlerts,
     }));
     void putCharacter(copy);
+    const savedMsg = `Saved "${copy.name || 'Unnamed'}" to My Library`;
     get().addLog({
       kind: 'system',
-      message: `Saved "${copy.name || 'Unnamed'}" to My Library.`,
+      message: `${savedMsg}.`,
+    });
+    get().showToast({
+      kind: 'library',
+      title: savedMsg,
+      targetTab: 'compendium',
     });
     scheduleMetaPersist(get);
     return copy;
@@ -1145,9 +1229,15 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
     }));
 
     await putCharactersBulk(copies);
+    const importMsg = `Imported ${copies.length} entries from ${packMeta?.name ?? packId} into My Library`;
     get().addLog({
       kind: 'system',
-      message: `Imported ${copies.length} entries from ${packMeta?.name ?? packId} into My Library.`,
+      message: `${importMsg}.`,
+    });
+    get().showToast({
+      kind: 'library',
+      title: importMsg,
+      targetTab: 'compendium',
     });
     scheduleMetaPersist(get);
     return copies.length;
@@ -1156,10 +1246,8 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
   openReferencePreview: (entry, packName) => {
     const refObj = { entry, packName };
     set({
-      selectedIds: [entry.id],
-      selectedZone: 'reference',
-      selectedReferences: { [entry.id]: refObj },
       previewReference: refObj,
+      inspectedTarget: { kind: 'reference', entry, packName },
       isInspectorOpen: true,
       mobileActiveTab: 'details',
     });
@@ -1233,6 +1321,22 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
         set({ isLogOpen: true });
         scheduleMetaPersist(get);
       }
+      set((s) => ({
+        unreadTabAlerts:
+          s.mobileActiveTab !== 'log'
+            ? { ...s.unreadTabAlerts, log: (s.unreadTabAlerts.log ?? 0) + 1 }
+            : s.unreadTabAlerts,
+      }));
+      get().showToast({
+        kind: 'roll',
+        title: label
+          ? `${label} → ${result.total}`
+          : `${result.expression} → ${result.total}`,
+        subtitle: result.breakdownText
+          ? `${result.expression} (${result.breakdownText})`
+          : result.expression,
+        targetTab: 'log',
+      });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Invalid roll expression.';
       get().addLog({
@@ -1243,6 +1347,11 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
         set({ isLogOpen: true });
         scheduleMetaPersist(get);
       }
+      get().showToast({
+        kind: 'info',
+        title: `Roll error: ${message}`,
+        targetTab: 'log',
+      });
     }
   },
 
@@ -1256,7 +1365,23 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
   },
 
   openInspector: () => {
-    set({ isInspectorOpen: true, mobileActiveTab: 'details' });
+    const state = get();
+    let nextTarget = state.inspectedTarget;
+    if (!nextTarget && state.selectedIds.length > 0 && state.selectedZone) {
+      if (state.selectedZone === 'reference') {
+        const ref = state.selectedReferences[state.selectedIds[0]];
+        if (ref) {
+          nextTarget = { kind: 'reference', entry: ref.entry, packName: ref.packName };
+        }
+      } else {
+        nextTarget = { kind: 'character', id: state.selectedIds[0] };
+      }
+    }
+    set({
+      isInspectorOpen: true,
+      mobileActiveTab: 'details',
+      inspectedTarget: nextTarget,
+    });
   },
 
   closeInspector: () => {
@@ -1264,10 +1389,6 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
       isInspectorOpen: false,
       mobileActiveTab: s.mobileActiveTab === 'details' ? 'tracker' : s.mobileActiveTab,
     }));
-  },
-
-  toggleFollowActiveTurn: () => {
-    set((s) => ({ followActiveTurn: !s.followActiveTurn }));
   },
 
   toggleCompendium: () => {
@@ -1286,11 +1407,33 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
     }
   },
 
-  setMobileActiveTab: (tab) => set({ mobileActiveTab: tab }),
+  setMobileActiveTab: (tab) =>
+    set((s) => {
+      if (!s.unreadTabAlerts[tab]) {
+        return { mobileActiveTab: tab };
+      }
+      const nextAlerts = { ...s.unreadTabAlerts };
+      delete nextAlerts[tab];
+      return { mobileActiveTab: tab, unreadTabAlerts: nextAlerts };
+    }),
+
+  showToast: (partial) => {
+    const id = `toast-${crypto.randomUUID()}`;
+    if (toastDismissTimer) clearTimeout(toastDismissTimer);
+    set({ toast: { ...partial, id } });
+    toastDismissTimer = setTimeout(() => {
+      if (get().toast?.id === id) {
+        set({ toast: null });
+      }
+    }, 3000);
+  },
+
+  dismissToast: () => {
+    if (toastDismissTimer) clearTimeout(toastDismissTimer);
+    set({ toast: null });
+  },
 
   setActiveModal: (modal) => set({ activeModal: modal }),
-
-  setContextMenu: (pos) => set({ contextMenu: pos }),
 
   zoomIn: () => {
     set((s) => ({

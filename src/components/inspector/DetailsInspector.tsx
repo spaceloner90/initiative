@@ -7,13 +7,11 @@ import {
   Palette,
   Pencil,
   Plus,
-  Radio,
   SlidersHorizontal,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { parseChallengeOrDefault } from '../../domain/challenge';
-import { getTurnOrderState } from '../../domain/turnOrder';
 import {
   COLOR_PALETTE,
   type CharacterData,
@@ -31,16 +29,15 @@ type InspectorEditTab = 'notes' | 'statBlock' | 'json';
 
 export function DetailsInspector() {
   const isInspectorOpen = useTrackerStore((s) => s.isInspectorOpen);
+  const inspectedTarget = useTrackerStore((s) => s.inspectedTarget);
+  const inspectorOpenAppearanceSignal = useTrackerStore(
+    (s) => s.inspectorOpenAppearanceSignal,
+  );
   const mobileActiveTab = useTrackerStore((s) => s.mobileActiveTab);
-  const followActiveTurn = useTrackerStore((s) => s.followActiveTurn);
   const selectedIds = useTrackerStore((s) => s.selectedIds);
-  const selectedZone = useTrackerStore((s) => s.selectedZone);
   const characters = useTrackerStore((s) => s.characters);
-  const shelfOrder = useTrackerStore((s) => s.shelfOrder);
-  const previewReference = useTrackerStore((s) => s.previewReference);
 
   const closeInspector = useTrackerStore((s) => s.closeInspector);
-  const toggleFollowActiveTurn = useTrackerStore((s) => s.toggleFollowActiveTurn);
   const updateCharacterFields = useTrackerStore((s) => s.updateCharacterFields);
   const updateSelectedNotesAndChallenge = useTrackerStore(
     (s) => s.updateSelectedNotesAndChallenge,
@@ -65,26 +62,17 @@ export function DetailsInspector() {
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [imageUrlDraft, setImageUrlDraft] = useState('');
 
-  const activeTurnChar = useMemo(
-    () => getTurnOrderState(shelfOrder, characters).active,
-    [shelfOrder, characters],
-  );
-
-  // Determine inspected character: explicit selection wins; otherwise active turn creature
+  // Determine inspected character from decoupled inspectedTarget (persists even if selection is cleared!)
   let primary: CharacterData | undefined;
   let isReadOnlyRef = false;
-  let isFollowingTurn = false;
   let refPackName = '';
 
-  if (selectedZone === 'reference' && previewReference) {
-    primary = previewReference.entry;
+  if (inspectedTarget?.kind === 'reference') {
+    primary = inspectedTarget.entry;
     isReadOnlyRef = true;
-    refPackName = previewReference.packName;
-  } else if (selectedIds.length > 0 && characters[selectedIds[0]]) {
-    primary = characters[selectedIds[0]];
-  } else if (followActiveTurn && activeTurnChar) {
-    primary = activeTurnChar;
-    isFollowingTurn = true;
+    refPackName = inspectedTarget.packName;
+  } else if (inspectedTarget?.kind === 'character') {
+    primary = characters[inspectedTarget.id];
   }
 
   const primaryId = primary?.id;
@@ -102,6 +90,12 @@ export function DetailsInspector() {
       setJsonDraft(primary.statBlock ? JSON.stringify(primary.statBlock, null, 2) : '');
     }
   }, [primaryId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (inspectorOpenAppearanceSignal > 0 && !isReadOnlyRef) {
+      setAppearanceOpen(true);
+    }
+  }, [inspectorOpenAppearanceSignal, isReadOnlyRef]);
 
   const enterEditMode = (tab: InspectorEditTab) => {
     if (!primary || isReadOnlyRef) return;
@@ -262,7 +256,10 @@ export function DetailsInspector() {
   };
 
   const extraCount =
-    !isReadOnlyRef && !isFollowingTurn && selectedIds.length > 1
+    !isReadOnlyRef &&
+    primary &&
+    selectedIds.includes(primary.id) &&
+    selectedIds.length > 1
       ? selectedIds.length - 1
       : 0;
 
@@ -274,42 +271,26 @@ export function DetailsInspector() {
     >
       {/* Top Bar */}
       <div className="t-panel-muted px-4 py-3 border-b flex items-center justify-between gap-2 flex-shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
-          <h2 className="t-font-display text-sm font-bold uppercase tracking-wider">
-            Details
-          </h2>
-          <button
-            type="button"
-            onClick={toggleFollowActiveTurn}
-            aria-pressed={followActiveTurn}
-            title="Automatically show the active turn's combatant when no card is selected"
-            className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-semibold border transition-colors cursor-pointer ${
-              followActiveTurn
-                ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
-                : 'bg-white text-gray-500 border-gray-300 hover:text-gray-700'
-            }`}
-          >
-            <Radio className="w-3 h-3" />
-            Follow Turn
-          </button>
-        </div>
+        <h2 className="t-font-display text-sm font-bold uppercase tracking-wider">
+          Details
+        </h2>
 
         <button
           type="button"
           aria-label="Close Details Inspector"
           onClick={closeInspector}
-          className="hidden lg:inline-flex items-center justify-center w-8 h-8 rounded-lg text-gray-500 hover:text-gray-900 hover:bg-gray-200 transition-colors cursor-pointer"
+          className="hidden lg:inline-flex items-center justify-center w-8 h-8 rounded-lg opacity-70 hover:opacity-100 hover:bg-black/10 transition-colors cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
       {!primary ? (
-        <div className="flex-1 flex flex-col items-center justify-center text-center p-8 text-gray-500 space-y-2">
-          <p className="text-sm font-semibold text-gray-700">No character selected</p>
+        <div className="flex-1 flex flex-col items-center justify-center text-center p-8 opacity-75 space-y-2">
+          <p className="text-sm font-semibold">No character selected</p>
           <p className="text-xs max-w-xs leading-relaxed">
-            Click or double-click any card on the Initiative Shelf, My Library, or a
-            Reference Pack to view its stat block, spells, and notes here.
+            Tap or long-press any card on the Initiative Shelf, My Library, or a
+            Reference Pack to view and edit its stat block, spells, and notes here.
           </p>
         </div>
       ) : (
@@ -342,11 +323,6 @@ export function DetailsInspector() {
                       {refPackName}
                     </span>
                   )}
-                  {isFollowingTurn && (
-                    <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                      Active Turn
-                    </span>
-                  )}
                 </div>
               </div>
             </div>
@@ -358,7 +334,7 @@ export function DetailsInspector() {
                   <button
                     type="button"
                     onClick={() => spawnEntryToShelf(primary!)}
-                    className="inline-flex items-center gap-1 bg-green-600 hover:bg-green-700 text-white text-xs font-bold py-1.5 px-3 rounded-lg shadow-xs cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-1 bg-green-600 hover:bg-green-500 active:scale-95 text-white text-xs font-bold py-1.5 px-3 rounded-lg border border-green-800/20 shadow-sm cursor-pointer transition-all"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     Add to Shelf
@@ -366,7 +342,7 @@ export function DetailsInspector() {
                   <button
                     type="button"
                     onClick={() => copyEntryToLibrary(primary!)}
-                    className="inline-flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-1.5 px-3 rounded-lg shadow-xs cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-1 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold py-1.5 px-3 rounded-lg border border-indigo-800/20 shadow-sm cursor-pointer transition-all"
                   >
                     <BookmarkPlus className="w-3.5 h-3.5" />
                     Save to Library
@@ -379,7 +355,7 @@ export function DetailsInspector() {
                       <button
                         type="button"
                         onClick={handleSaveEdit}
-                        className="inline-flex items-center gap-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold py-1.5 px-3 rounded-lg shadow-xs cursor-pointer transition-colors"
+                        className="inline-flex items-center gap-1 bg-blue-600 hover:bg-blue-500 active:scale-95 text-white text-xs font-bold py-1.5 px-3 rounded-lg border border-blue-800/20 shadow-sm cursor-pointer transition-all"
                       >
                         <Pencil className="w-3.5 h-3.5" />
                         Save
@@ -390,7 +366,7 @@ export function DetailsInspector() {
                           setIsEditing(false);
                           setJsonError(null);
                         }}
-                        className="bg-gray-200 hover:bg-gray-300 text-gray-800 text-xs font-semibold py-1.5 px-3 rounded-lg cursor-pointer transition-colors"
+                        className="t-btn-soft border text-xs font-semibold py-1.5 px-3 rounded-lg active:scale-95 cursor-pointer transition-all"
                       >
                         Cancel
                       </button>
@@ -400,7 +376,7 @@ export function DetailsInspector() {
                       <button
                         type="button"
                         onClick={() => enterEditMode('statBlock')}
-                        className="inline-flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-1.5 px-2.5 rounded-lg shadow-xs cursor-pointer transition-colors"
+                        className="inline-flex items-center gap-1 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold py-1.5 px-2.5 rounded-lg border border-indigo-800/20 shadow-sm cursor-pointer transition-all"
                       >
                         <SlidersHorizontal className="w-3.5 h-3.5" />
                         Edit Stat Block
@@ -408,7 +384,7 @@ export function DetailsInspector() {
                       <button
                         type="button"
                         onClick={() => enterEditMode('notes')}
-                        className="inline-flex items-center gap-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold py-1.5 px-2.5 rounded-lg shadow-xs cursor-pointer transition-colors"
+                        className="inline-flex items-center gap-1 bg-blue-600 hover:bg-blue-500 active:scale-95 text-white text-xs font-bold py-1.5 px-2.5 rounded-lg border border-blue-800/20 shadow-sm cursor-pointer transition-all"
                       >
                         <Pencil className="w-3.5 h-3.5" />
                         Edit Notes
@@ -419,7 +395,7 @@ export function DetailsInspector() {
                     type="button"
                     aria-expanded={appearanceOpen}
                     onClick={() => setAppearanceOpen((o) => !o)}
-                    className="inline-flex items-center gap-1 bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-semibold py-1.5 px-2.5 rounded-lg cursor-pointer transition-colors ml-auto"
+                    className="t-btn-soft border inline-flex items-center gap-1 text-xs font-semibold py-1.5 px-2.5 rounded-lg active:scale-95 cursor-pointer transition-all ml-auto"
                   >
                     <Palette className="w-3.5 h-3.5" />
                     Appearance

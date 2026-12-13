@@ -288,7 +288,7 @@ describe('Tabbed CompendiumDrawer, Reference Packs & Contextual SelectionActionB
       screen.queryByRole('toolbar', { name: 'Selected character actions' }),
     ).not.toBeInTheDocument();
 
-    // 1. Shelf card selected -> Details, Status, Copy, Save to Library, Remove (no Add to Shelf)
+    // 1. Shelf card selected -> Details, Style, Status, Copy, Save to Library, Remove (no Add to Shelf)
     const shelfId = useTrackerStore.getState().shelfOrder[1];
     act(() => {
       useTrackerStore.getState().selectCard(shelfId, 'shelf', false);
@@ -296,6 +296,7 @@ describe('Tabbed CompendiumDrawer, Reference Packs & Contextual SelectionActionB
     const shelfBar = screen.getByRole('toolbar', { name: 'Selected character actions' });
     expect(within(shelfBar).getByText('1 Shelf')).toBeInTheDocument();
     expect(within(shelfBar).getByRole('button', { name: 'Details' })).toBeInTheDocument();
+    expect(within(shelfBar).getByRole('button', { name: 'Style' })).toBeInTheDocument();
     expect(within(shelfBar).getByRole('button', { name: 'Status' })).toBeInTheDocument();
     expect(within(shelfBar).getByRole('button', { name: 'Copy' })).toBeInTheDocument();
     expect(
@@ -345,6 +346,9 @@ describe('Tabbed CompendiumDrawer, Reference Packs & Contextual SelectionActionB
       within(refBar).getByRole('button', { name: 'Save to Library' }),
     ).toBeInTheDocument();
     expect(
+      within(refBar).queryByRole('button', { name: 'Style' }),
+    ).not.toBeInTheDocument();
+    expect(
       within(refBar).queryByRole('button', { name: 'Status' }),
     ).not.toBeInTheDocument();
     expect(
@@ -361,36 +365,47 @@ describe('Tabbed CompendiumDrawer, Reference Packs & Contextual SelectionActionB
       within(screen.getByTestId('details-inspector')).getByText('Adamantine Dragon'),
     ).toBeInTheDocument();
 
-    // Clicking Add to Shelf spawns the selected reference entry onto the shelf
+    // Clicking Add to Shelf spawns the selected reference entry onto the shelf and shows toast
     fireEvent.click(within(refBar).getByRole('button', { name: 'Add to Shelf' }));
     expect(useTrackerStore.getState().shelfOrder).toHaveLength(6);
+    expect(useTrackerStore.getState().toast?.kind).toBe('tracker');
 
-    // Clicking Save to Library copies the selected reference entry to My Library
+    // Clicking Save to Library copies the selected reference entry to My Library and shows toast
     fireEvent.click(within(refBar).getByRole('button', { name: 'Save to Library' }));
     expect(useTrackerStore.getState().compendiumOrder).toHaveLength(2);
+    expect(useTrackerStore.getState().toast?.kind).toBe('library');
   });
 
-  it('offsets SelectionActionBar above open Combat Log and supports desktop drag + double-click reset', () => {
+  it('offsets SelectionActionBar above open Combat Log, scopes visibility to active mobile tab, and supports mouse & touch dragging', () => {
     render(<SelectionActionBar />);
 
     const shelfId = useTrackerStore.getState().shelfOrder[1];
     act(() => {
       useTrackerStore.getState().selectCard(shelfId, 'shelf', false);
-      useTrackerStore.setState({ isLogOpen: false });
+      useTrackerStore.setState({ isLogOpen: false, mobileActiveTab: 'tracker' });
     });
 
     const bar = screen.getByRole('toolbar', { name: 'Selected character actions' });
     expect(bar).toHaveAttribute('data-log-offset', 'false');
+    expect(bar).toHaveAttribute('data-mobile-visible', 'true');
     expect(bar.className).toContain('lg:bottom-6');
 
-    // Opening Combat Log automatically lifts bar above the 210px log drawer
+    // Switching mobile tab to Details or Log hides the Shelf action bar on mobile
     act(() => {
+      useTrackerStore.getState().setMobileActiveTab('details');
+    });
+    expect(bar).toHaveAttribute('data-mobile-visible', 'false');
+    expect(bar.className).toContain('hidden lg:flex');
+
+    act(() => {
+      useTrackerStore.getState().setMobileActiveTab('tracker');
       useTrackerStore.setState({ isLogOpen: true });
     });
+    expect(bar).toHaveAttribute('data-mobile-visible', 'true');
     expect(bar).toHaveAttribute('data-log-offset', 'true');
     expect(bar.className).toContain('lg:bottom-[226px]');
 
-    // Dragging the desktop handle repositions the bar; double-clicking resets it
+    // Dragging the handle via mouse repositions the bar; double-clicking resets it
     const dragHandle = within(bar).getByRole('button', { name: 'Drag action bar' });
     fireEvent.mouseDown(dragHandle, { button: 0, clientX: 400, clientY: 500 });
     fireEvent.mouseMove(window, { clientX: 520, clientY: 320 });
@@ -399,5 +414,11 @@ describe('Tabbed CompendiumDrawer, Reference Packs & Contextual SelectionActionB
 
     fireEvent.doubleClick(dragHandle);
     expect(bar).toHaveAttribute('data-dragged', 'false');
+
+    // Touch dragging also repositions the bar for mobile users
+    fireEvent.touchStart(dragHandle, { touches: [{ clientX: 200, clientY: 600 }] });
+    fireEvent.touchMove(window, { touches: [{ clientX: 160, clientY: 300 }] });
+    fireEvent.touchEnd(window);
+    expect(bar).toHaveAttribute('data-dragged', 'true');
   });
 });
