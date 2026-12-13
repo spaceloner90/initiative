@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from .dnd5e import convert_dnd5e_file
+from .images import apply_images, load_or_fetch_image_cache
 from .pf2e import convert_pf2e_directory
 
 PACK_FORMAT = "initiative-tracker-pack"
@@ -46,29 +47,55 @@ def build_all(
     dnd5e_source: Path | None,
     pf2e_core_dir: Path | None,
     out_dir: Path,
+    image_cache_path: Path | None = None,
+    fetch_images: bool = True,
+    refresh_images: bool = False,
 ) -> list[dict[str, Any]]:
     manifest_packs: list[dict[str, Any]] = []
 
-    if dnd5e_source and dnd5e_source.exists():
-        entries = convert_dnd5e_file(dnd5e_source)
+    dnd5e_entries = (
+        convert_dnd5e_file(dnd5e_source)
+        if dnd5e_source and dnd5e_source.exists()
+        else None
+    )
+    pf2e_entries = (
+        convert_pf2e_directory(pf2e_core_dir)
+        if pf2e_core_dir and pf2e_core_dir.is_dir()
+        else None
+    )
+
+    image_cache: dict[str, dict[str, str]] = {"dnd5e": {}, "pf2e": {}}
+    if fetch_images and image_cache_path is not None:
+        pf2e_names = [e["name"] for e in (pf2e_entries or [])]
+        image_cache = load_or_fetch_image_cache(
+            image_cache_path, pf2e_names, refresh=refresh_images
+        )
+
+    if dnd5e_entries is not None:
+        img_hits = apply_images(dnd5e_entries, image_cache["dnd5e"])
         out_file = out_dir / "dnd_5e.json"
-        write_json(out_file, wrap_pack("dnd_5e", "D&D 5e SRD", "dnd5e", entries))
+        write_json(out_file, wrap_pack("dnd_5e", "D&D 5e SRD", "dnd5e", dnd5e_entries))
         manifest_packs.append({
             "id": "dnd_5e",
             "name": "D&D 5e SRD",
             "shortLabel": "D&D 5e",
             "system": "dnd5e",
             "file": "dnd_5e.json",
-            "count": len(entries),
+            "count": len(dnd5e_entries),
         })
-        print(f"Built {out_file} ({len(entries)} entries, {out_file.stat().st_size:,} bytes)")
+        print(
+            f"Built {out_file} ({len(dnd5e_entries)} entries, "
+            f"{img_hits} with images, {out_file.stat().st_size:,} bytes)"
+        )
 
-    if pf2e_core_dir and pf2e_core_dir.is_dir():
-        entries = convert_pf2e_directory(pf2e_core_dir)
+    if pf2e_entries is not None:
+        img_hits = apply_images(
+            pf2e_entries, image_cache["pf2e"], fallback_map=image_cache["dnd5e"]
+        )
         out_file = out_dir / "pf2e_core.json"
         write_json(
             out_file,
-            wrap_pack("pf2e_core", "PF2e Monster Core", "pf2e", entries),
+            wrap_pack("pf2e_core", "PF2e Monster Core", "pf2e", pf2e_entries),
         )
         manifest_packs.append({
             "id": "pf2e_core",
@@ -76,9 +103,12 @@ def build_all(
             "shortLabel": "PF2e Core",
             "system": "pf2e",
             "file": "pf2e_core.json",
-            "count": len(entries),
+            "count": len(pf2e_entries),
         })
-        print(f"Built {out_file} ({len(entries)} entries, {out_file.stat().st_size:,} bytes)")
+        print(
+            f"Built {out_file} ({len(pf2e_entries)} entries, "
+            f"{img_hits} with images, {out_file.stat().st_size:,} bytes)"
+        )
 
     manifest_path = out_dir / "index.json"
     write_json(
@@ -116,8 +146,31 @@ def main() -> None:
         default=Path("public/compendiums"),
         help="Output directory for generated packs and index.json manifest.",
     )
+    parser.add_argument(
+        "--image-cache",
+        type=Path,
+        default=Path("tools/data/image_cache.json"),
+        help="Local cache JSON file for resolved portrait URLs.",
+    )
+    parser.add_argument(
+        "--no-images",
+        action="store_true",
+        help="Skip fetching/attaching monster image URLs.",
+    )
+    parser.add_argument(
+        "--refresh-images",
+        action="store_true",
+        help="Re-fetch image URLs even if cached locally.",
+    )
     args = parser.parse_args()
-    build_all(args.dnd5e, args.pf2e_dir, args.out_dir)
+    build_all(
+        args.dnd5e,
+        args.pf2e_dir,
+        args.out_dir,
+        image_cache_path=args.image_cache,
+        fetch_images=not args.no_images,
+        refresh_images=args.refresh_images,
+    )
 
 
 if __name__ == "__main__":

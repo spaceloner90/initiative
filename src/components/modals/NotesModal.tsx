@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useTrackerStore } from '../../state/useTrackerStore';
 import { ClickableRollText } from '../../systems/ClickableRollText';
 import { getGameSystem } from '../../systems/registry';
+import { SmartPortrait } from '../common/SmartPortrait';
 
 export function NotesModal() {
   const activeModal = useTrackerStore((s) => s.activeModal);
@@ -65,23 +66,32 @@ export function NotesModal() {
       >
         {/* Header */}
         <div className="flex justify-between items-center mb-4 flex-shrink-0 gap-3 flex-wrap">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-xl font-bold text-gray-800 truncate">
-                {primary.name || 'Unnamed Character'}
-                {extraCount > 0 ? ` (+${extraCount} others)` : ''}
-              </h2>
-              <span
-                className={`text-xs font-bold px-2 py-0.5 rounded uppercase ${systemPlugin.badgeClass}`}
-              >
-                {systemPlugin.label}
-              </span>
-              {isReadOnlyRef && previewReference && (
-                <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded bg-gray-100 text-gray-600 border border-gray-200">
-                  <Lock className="w-3 h-3" />
-                  {previewReference.packName}
+          <div className="flex items-center gap-3 min-w-0">
+            {primary.bgImageKey && (
+              <SmartPortrait
+                imageKey={primary.bgImageKey}
+                alt={primary.name || 'Monster portrait'}
+                className={`w-12 h-12 rounded-lg flex-shrink-0 shadow border border-gray-200 ${primary.bgColor}`}
+              />
+            )}
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-xl font-bold text-gray-800 truncate">
+                  {primary.name || 'Unnamed Character'}
+                  {extraCount > 0 ? ` (+${extraCount} others)` : ''}
+                </h2>
+                <span
+                  className={`text-xs font-bold px-2 py-0.5 rounded uppercase ${systemPlugin.badgeClass}`}
+                >
+                  {systemPlugin.label}
                 </span>
-              )}
+                {isReadOnlyRef && previewReference && (
+                  <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded bg-gray-100 text-gray-600 border border-gray-200">
+                    <Lock className="w-3 h-3" />
+                    {previewReference.packName}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 

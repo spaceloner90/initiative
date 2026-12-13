@@ -3,7 +3,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { useEffect, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { evaluateMathExpression } from '../../dice/parser';
 import type { CharacterData } from '../../domain/types';
-import { useResolvedImage } from '../../hooks/useResolvedImage';
+import { SmartPortrait } from '../common/SmartPortrait';
 
 interface CharacterCardProps {
   character: CharacterData;
@@ -106,7 +106,7 @@ export function CharacterCard({
       data: { type: 'shelf-character', characterId: character.id },
     });
 
-  const resolvedBgImage = useResolvedImage(character.bgImageKey);
+  const [hasLoadedImage, setHasLoadedImage] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(character.name);
 
@@ -138,7 +138,6 @@ export function CharacterCard({
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
-    backgroundImage: resolvedBgImage ? `url("${resolvedBgImage}")` : undefined,
   };
 
   return (
@@ -151,15 +150,25 @@ export function CharacterCard({
       {...listeners}
       onClick={handleCardClick}
       onContextMenu={handleContextMenu}
-      className={`relative rounded-md w-40 min-h-64 shadow-lg flex flex-col justify-between p-2 text-white bg-cover bg-center cursor-grab active:cursor-grabbing transition-shadow ${
+      className={`relative rounded-md w-40 min-h-64 shadow-lg flex flex-col justify-between p-2 text-white cursor-grab active:cursor-grabbing transition-shadow overflow-hidden ${
         character.bgColor
       } ${isSelected ? 'card-highlighted z-10' : 'hover:-translate-y-1'} ${
         isDragging ? 'opacity-50 ring-2 ring-blue-400' : ''
       }`}
     >
-      {/* Subtle dark overlay when portrait image is set for text contrast */}
-      {resolvedBgImage && (
-        <div className="absolute inset-0 bg-black/30 rounded-md pointer-events-none" />
+      {/* Lazy-loaded portrait background with automatic fallback to card color */}
+      {character.bgImageKey && (
+        <SmartPortrait
+          imageKey={character.bgImageKey}
+          alt={character.name || 'Character portrait'}
+          onLoadedChange={setHasLoadedImage}
+          className="absolute inset-0 pointer-events-none"
+        />
+      )}
+
+      {/* Subtle dark overlay only when portrait image has loaded for text contrast */}
+      {hasLoadedImage && (
+        <div className="absolute inset-0 bg-black/35 pointer-events-none" />
       )}
 
       <div className="relative z-10 flex flex-col items-center flex-shrink-0">

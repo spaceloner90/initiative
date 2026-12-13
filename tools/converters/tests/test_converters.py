@@ -4,6 +4,7 @@ import unittest
 
 from tools.converters.cli import PACK_FORMAT, SCHEMA_VERSION, wrap_pack
 from tools.converters.dnd5e import convert_dnd5e_monster
+from tools.converters.images import _candidate_wiki_titles, apply_images
 from tools.converters.models import clean_html_to_text, parse_challenge
 from tools.converters.pf2e import convert_pf2e_monster
 
@@ -123,6 +124,22 @@ class ConverterTests(unittest.TestCase):
         self.assertEqual(packed["count"], 1)
         self.assertIn("generatedAt", packed)
         self.assertEqual(len(packed["entries"]), 1)
+
+    def test_image_candidates_and_enrichment(self) -> None:
+        cands = _candidate_wiki_titles("Adamantine Dragon (Adult, Spellcaster)")
+        self.assertIn("Adamantine Dragon", cands)
+        entries = [{"name": "Aboleth"}, {"name": "Goblin Warrior"}]
+        hits = apply_images(
+            entries,
+            {"goblin warrior": "https://pathfinderwiki.com/goblin.webp"},
+            fallback_map={"aboleth": "https://www.dnd5eapi.co/api/images/monsters/aboleth.png"},
+        )
+        self.assertEqual(hits, 2)
+        self.assertEqual(
+            entries[0]["imageUrl"],
+            "https://www.dnd5eapi.co/api/images/monsters/aboleth.png",
+        )
+        self.assertEqual(entries[1]["imageUrl"], "https://pathfinderwiki.com/goblin.webp")
 
 
 if __name__ == "__main__":

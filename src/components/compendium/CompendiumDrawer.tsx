@@ -3,12 +3,12 @@ import { BookmarkPlus, Download, Loader2, Lock, Plus } from 'lucide-react';
 import { useMemo, useRef } from 'react';
 import { matchesChallengeFilter } from '../../domain/challenge';
 import type { CharacterData } from '../../domain/types';
-import { useResolvedImage } from '../../hooks/useResolvedImage';
 import {
   useTrackerStore,
   type CompendiumSort,
 } from '../../state/useTrackerStore';
 import { getGameSystem } from '../../systems/registry';
+import { SmartPortrait } from '../common/SmartPortrait';
 
 interface DisplayItem {
   entry: CharacterData;
@@ -20,6 +20,7 @@ interface DisplayItem {
 function CompendiumRow({
   item,
   isSelected,
+  isScrolling,
   showSourceBadge,
   onSelect,
   onAddToShelf,
@@ -29,6 +30,7 @@ function CompendiumRow({
 }: {
   item: DisplayItem;
   isSelected: boolean;
+  isScrolling: boolean;
   showSourceBadge: boolean;
   onSelect: (id: string, shiftKey: boolean) => void;
   onAddToShelf: (entry: CharacterData) => void;
@@ -37,7 +39,6 @@ function CompendiumRow({
   onContextMenu: (id: string, x: number, y: number) => void;
 }) {
   const { entry, isReadOnly, sourceLabel } = item;
-  const resolvedImg = useResolvedImage(entry.bgImageKey);
   const systemPlugin = getGameSystem(entry.system);
 
   return (
@@ -57,13 +58,18 @@ function CompendiumRow({
           : 'bg-white border-gray-200 hover:border-gray-300 hover:bg-gray-50'
       }`}
     >
-      {/* Thumbnail / Color badge */}
-      <div
-        className={`w-9 h-9 rounded-md flex-shrink-0 bg-cover bg-center flex items-center justify-center text-white text-xs font-bold shadow-inner ${entry.bgColor}`}
-        style={resolvedImg ? { backgroundImage: `url("${resolvedImg}")` } : undefined}
-      >
-        {!resolvedImg && (entry.name.slice(0, 2).toUpperCase() || '?')}
-      </div>
+      {/* Lazy, scroll-guarded, cached portrait thumbnail */}
+      <SmartPortrait
+        imageKey={entry.bgImageKey}
+        alt={entry.name || 'Monster portrait'}
+        deferLoad={isScrolling}
+        className={`w-9 h-9 rounded-md flex-shrink-0 shadow-inner ${entry.bgColor}`}
+        fallback={
+          <div className="w-full h-full flex items-center justify-center text-white text-xs font-bold">
+            {entry.name.slice(0, 2).toUpperCase() || '?'}
+          </div>
+        }
+      />
 
       {/* Meta */}
       <div className="min-w-0 flex-1">
@@ -504,6 +510,7 @@ export function CompendiumDrawer() {
                     <CompendiumRow
                       item={item}
                       isSelected={isSelected}
+                      isScrolling={virtualizer.isScrolling}
                       showSourceBadge={searchScope === 'all'}
                       onSelect={(id, shift) => selectCard(id, 'compendium', shift)}
                       onAddToShelf={(entry) => spawnEntryToShelf(entry)}
