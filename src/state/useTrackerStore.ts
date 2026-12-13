@@ -599,10 +599,7 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
       .filter((id) => id !== TURN_MARKER_ID && state.characters[id])
       .map((id) => ({ id, name: state.characters[id].name }));
 
-    const { nextName, insertAfterId } = getNextDuplicateInfo(
-      source.name,
-      existingShelfItems,
-    );
+    const { nextName } = getNextDuplicateInfo(source.name, existingShelfItems);
 
     const copy: CharacterData = {
       ...source,
@@ -617,13 +614,6 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
       const targetIdx = nextShelfOrder.indexOf(insertBeforeId);
       if (targetIdx >= 0) {
         nextShelfOrder.splice(targetIdx, 0, copy.id);
-      } else {
-        nextShelfOrder.push(copy.id);
-      }
-    } else if (insertAfterId) {
-      const targetIdx = nextShelfOrder.indexOf(insertAfterId);
-      if (targetIdx >= 0) {
-        nextShelfOrder.splice(targetIdx + 1, 0, copy.id);
       } else {
         nextShelfOrder.push(copy.id);
       }

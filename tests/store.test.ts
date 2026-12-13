@@ -97,7 +97,7 @@ describe('useTrackerStore', () => {
     expect(useTrackerStore.getState().characters[id2].statuses).not.toContain('🔥');
   });
 
-  it('copies selected compendium entries onto the initiative shelf with auto-numbering', () => {
+  it('appends selected compendium entries at the end of the initiative shelf with auto-numbering', () => {
     const compId = useTrackerStore.getState().compendiumOrder[0];
     useTrackerStore.getState().selectCard(compId, 'compendium', false);
     useTrackerStore.getState().addBlankOrSelectedCharacter();
@@ -106,7 +106,8 @@ describe('useTrackerStore', () => {
     const shelfNames = state.shelfOrder
       .filter((id) => id !== TURN_MARKER_ID)
       .map((id) => state.characters[id].name);
-    expect(shelfNames).toContain('Goblin 4');
+    // Appended at the very end (after Hector), not inserted mid-shelf after Goblin 3
+    expect(shelfNames.at(-1)).toBe('Goblin 4');
     // Original compendium entry remains untouched
     expect(state.compendiumOrder).toContain(compId);
   });
