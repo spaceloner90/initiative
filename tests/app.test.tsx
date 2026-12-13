@@ -114,6 +114,13 @@ describe('Initiative Tracker UI feature tests', () => {
     expect(
       screen.queryByRole('dialog', { name: 'Keyboard Shortcuts' }),
     ).not.toBeInTheDocument();
+
+    // Desktop hotkey hint strip below shelf opens Keyboard Shortcuts modal on click
+    const hintStrip = screen.getByLabelText('Desktop keyboard shortcuts hint');
+    fireEvent.click(within(hintStrip).getByRole('button', { name: /All shortcuts/i }));
+    expect(
+      screen.getByRole('dialog', { name: 'Keyboard Shortcuts' }),
+    ).toBeInTheDocument();
   });
 
   it('opens non-blocking DetailsInspector on double-click, logs named rolls, edits notes, and updates Appearance', () => {

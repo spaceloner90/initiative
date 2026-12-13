@@ -363,4 +363,35 @@ describe('Tabbed CompendiumDrawer, Reference Packs & Contextual SelectionActionB
     fireEvent.click(within(refBar).getByRole('button', { name: 'Save to Library' }));
     expect(useTrackerStore.getState().compendiumOrder).toHaveLength(2);
   });
+
+  it('offsets SelectionActionBar above open Combat Log and supports desktop drag + double-click reset', () => {
+    render(<SelectionActionBar />);
+
+    const shelfId = useTrackerStore.getState().shelfOrder[1];
+    act(() => {
+      useTrackerStore.getState().selectCard(shelfId, 'shelf', false);
+      useTrackerStore.setState({ isLogOpen: false });
+    });
+
+    const bar = screen.getByRole('toolbar', { name: 'Selected character actions' });
+    expect(bar).toHaveAttribute('data-log-offset', 'false');
+    expect(bar.className).toContain('lg:bottom-6');
+
+    // Opening Combat Log automatically lifts bar above the 210px log drawer
+    act(() => {
+      useTrackerStore.setState({ isLogOpen: true });
+    });
+    expect(bar).toHaveAttribute('data-log-offset', 'true');
+    expect(bar.className).toContain('lg:bottom-[226px]');
+
+    // Dragging the desktop handle repositions the bar; double-clicking resets it
+    const dragHandle = within(bar).getByRole('button', { name: 'Drag action bar' });
+    fireEvent.mouseDown(dragHandle, { button: 0, clientX: 400, clientY: 500 });
+    fireEvent.mouseMove(window, { clientX: 520, clientY: 320 });
+    fireEvent.mouseUp(window);
+    expect(bar).toHaveAttribute('data-dragged', 'true');
+
+    fireEvent.doubleClick(dragHandle);
+    expect(bar).toHaveAttribute('data-dragged', 'false');
+  });
 });

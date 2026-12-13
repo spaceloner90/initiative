@@ -32,6 +32,7 @@ export function InitiativeShelf() {
   const updateCharacterFields = useTrackerStore((s) => s.updateCharacterFields);
   const setTurnNumber = useTrackerStore((s) => s.setTurnNumber);
   const setContextMenu = useTrackerStore((s) => s.setContextMenu);
+  const setActiveModal = useTrackerStore((s) => s.setActiveModal);
 
   const shelfRef = useRef<HTMLDivElement | null>(null);
   const [marquee, setMarquee] = useState<SelectionRect | null>(null);
@@ -167,9 +168,67 @@ export function InitiativeShelf() {
             (A)
           </span>
         </button>
-        <p className="text-[11px] text-gray-400 hidden sm:block">
-          Click to select • Double-click any card to view stat block &amp; notes • Right-click for color/image
-        </p>
+        <div
+          aria-label="Desktop keyboard shortcuts hint"
+          className="hidden sm:flex items-center justify-center flex-wrap gap-x-2.5 gap-y-1 text-[11px] opacity-70 pt-1"
+        >
+          <span>
+            <kbd className="px-1 py-0.5 font-mono text-[10px] rounded border border-current/25 bg-black/5">
+              Space
+            </kbd>{' '}
+            Next
+          </span>
+          <span>
+            <kbd className="px-1 py-0.5 font-mono text-[10px] rounded border border-current/25 bg-black/5">
+              ⌫
+            </kbd>{' '}
+            Prev
+          </span>
+          <span>
+            <kbd className="px-1 py-0.5 font-mono text-[10px] rounded border border-current/25 bg-black/5">
+              Dbl-click
+            </kbd>{' '}
+            /{' '}
+            <kbd className="px-1 py-0.5 font-mono text-[10px] rounded border border-current/25 bg-black/5">
+              N
+            </kbd>{' '}
+            Details
+          </span>
+          <span>
+            <kbd className="px-1 py-0.5 font-mono text-[10px] rounded border border-current/25 bg-black/5">
+              S
+            </kbd>{' '}
+            Status
+          </span>
+          <span>
+            <kbd className="px-1 py-0.5 font-mono text-[10px] rounded border border-current/25 bg-black/5">
+              C
+            </kbd>{' '}
+            Copy
+          </span>
+          <span>
+            <kbd className="px-1 py-0.5 font-mono text-[10px] rounded border border-current/25 bg-black/5">
+              Del
+            </kbd>{' '}
+            Remove
+          </span>
+          <span>
+            <kbd className="px-1 py-0.5 font-mono text-[10px] rounded border border-current/25 bg-black/5">
+              Right-click
+            </kbd>{' '}
+            Style
+          </span>
+          <button
+            type="button"
+            onClick={() => setActiveModal('shortcuts')}
+            className="inline-flex items-center gap-1 font-semibold underline decoration-dotted hover:opacity-100 cursor-pointer"
+          >
+            <kbd className="px-1 py-0.5 font-mono text-[10px] rounded border border-current/25 bg-black/5 no-underline">
+              ?
+            </kbd>{' '}
+            All shortcuts
+          </button>
+        </div>
       </div>
 
       {/* Desktop marquee drag-to-select box */}

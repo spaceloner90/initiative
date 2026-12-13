@@ -118,6 +118,12 @@ export function TopHeader({ onTriggerD20 }: TopHeaderProps) {
         >
           <ChevronLeft className="w-4 h-4" />
           <span className="hidden md:inline">Prev</span>
+          <kbd
+            aria-hidden="true"
+            className="hidden xl:inline-flex items-center px-1 py-0.5 text-[10px] font-mono font-semibold leading-none rounded bg-black/20 text-white/90"
+          >
+            ⌫
+          </kbd>
         </button>
 
         <button
@@ -129,6 +135,12 @@ export function TopHeader({ onTriggerD20 }: TopHeaderProps) {
         >
           <span>Next</span>
           <span className="hidden sm:inline">Turn</span>
+          <kbd
+            aria-hidden="true"
+            className="hidden xl:inline-flex items-center px-1 py-0.5 text-[10px] font-mono font-semibold leading-none rounded bg-black/20 text-white/90"
+          >
+            Space
+          </kbd>
           <ChevronRight className="w-4 h-4" />
         </button>
 
@@ -170,6 +182,12 @@ export function TopHeader({ onTriggerD20 }: TopHeaderProps) {
         >
           <Dices className="w-4 h-4" />
           <span className="hidden sm:inline">d20</span>
+          <kbd
+            aria-hidden="true"
+            className="hidden xl:inline-flex items-center px-1 py-0.5 text-[10px] font-mono font-semibold leading-none rounded bg-current/10"
+          >
+            R
+          </kbd>
         </button>
 
         {/* Desktop Panel Toggles */}
