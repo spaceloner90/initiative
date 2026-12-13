@@ -1,0 +1,119 @@
+"""Unit tests for the structured compendium converters (compatible with unittest & pytest)."""
+
+import unittest
+
+from tools.converters.dnd5e import convert_dnd5e_monster
+from tools.converters.models import clean_html_to_text, parse_challenge
+from tools.converters.pf2e import convert_pf2e_monster
+
+
+class ConverterTests(unittest.TestCase):
+    def test_parse_challenge_handles_fractions_and_negatives(self) -> None:
+        self.assertEqual(parse_challenge("1/4"), {"label": "1/4", "numeric": 0.25})
+        self.assertEqual(parse_challenge("1/8"), {"label": "1/8", "numeric": 0.125})
+        self.assertEqual(parse_challenge("CR 10"), {"label": "10", "numeric": 10.0})
+        self.assertEqual(parse_challenge("-1"), {"label": "-1", "numeric": -1.0})
+        self.assertEqual(parse_challenge("0"), {"label": "0", "numeric": 0.0})
+        # Malicious input must never execute or crash
+        self.assertEqual(
+            parse_challenge("__import__('os').system('echo hi')")["numeric"], 0.0
+        )
+
+    def test_clean_html_to_text_strips_foundry_tags_and_html(self) -> None:
+        raw = (
+            "<p>Target becomes @UUID[Compendium.pf2e.conditionitems.Item.Slowed]{Slowed 1} "
+            "on a @Check[type:fortitude|dc:24] or @Check[reflex|dc:33|basic|options:area-effect] "
+            "and takes @Damage[(3d12+7)[bludgeoning]|options:area-damage]. "
+            "Recharges in [[/gmr 1d4 #Recharge]]{1d4 rounds}.</p>"
+        )
+        cleaned = clean_html_to_text(raw)
+        self.assertIn("Slowed 1", cleaned)
+        self.assertIn("DC 24 Fortitude save", cleaned)
+        self.assertIn("DC 33 basic Reflex save", cleaned)
+        self.assertIn("(3d12+7) bludgeoning damage", cleaned)
+        self.assertIn("1d4 rounds", cleaned)
+        self.assertNotIn("options:area-damage", cleaned)
+        self.assertNotIn("[[/gmr", cleaned)
+        self.assertNotIn("<p>", cleaned)
+        self.assertNotIn("@UUID", cleaned)
+
+    def test_convert_dnd5e_monster(self) -> None:
+        sample = {
+            "name": "Goblin",
+            "size": "Small",
+            "type": "humanoid",
+            "subtype": "goblinoid",
+            "alignment": "neutral evil",
+            "armor_class": 15,
+            "hit_points": 7,
+            "hit_dice": "2d6",
+            "speed": "30 ft.",
+            "strength": 8,
+            "dexterity": 14,
+            "constitution": 10,
+            "intelligence": 10,
+            "wisdom": 8,
+            "charisma": 8,
+            "stealth": 6,
+            "challenge_rating": "1/4",
+            "special_abilities": [{"name": "Nimble Escape", "desc": "Disengage or Hide."}],
+            "actions": [{"name": "Scimitar", "desc": "+4 to hit, 1d6 + 2 slashing."}],
+        }
+        out = convert_dnd5e_monster(sample)
+        self.assertIsNotNone(out)
+        assert out is not None
+        self.assertEqual(out["id"], "dnd5e:goblin")
+        self.assertEqual(out["hp"], 7)
+        self.assertEqual(out["ac"], 15)
+        self.assertEqual(out["initiativeBonus"], 2)
+        self.assertEqual(out["challenge"], {"label": "1/4", "numeric": 0.25})
+        self.assertEqual(out["statBlock"]["xp"], 50)
+        self.assertEqual(out["statBlock"]["proficiencyBonus"], 2)
+        self.assertEqual(out["statBlock"]["skills"], {"Stealth": 6})
+
+    def test_convert_pf2e_monster(self) -> None:
+        sample = {
+            "name": "Goblin Warrior",
+            "type": "npc",
+            "system": {
+                "abilities": {
+                    "str": {"mod": 0}, "dex": {"mod": 3}, "con": {"mod": 1},
+                    "int": {"mod": 0}, "wis": {"mod": -1}, "cha": {"mod": 1},
+                },
+                "attributes": {
+                    "ac": {"value": 16, "details": ""},
+                    "hp": {"value": 6, "max": 6, "details": ""},
+                    "speed": {"value": 25, "otherSpeeds": []},
+                },
+                "details": {"level": {"value": -1}, "languages": {"value": ["goblin"]}},
+                "perception": {"mod": 2, "senses": [{"type": "darkvision"}]},
+                "saves": {"fortitude": {"value": 5}, "reflex": {"value": 7}, "will": {"value": 3}},
+                "skills": {"stealth": {"base": 6}},
+                "traits": {"size": {"value": "sm"}, "rarity": "common", "value": ["goblin", "humanoid"]},
+            },
+            "items": [
+                {
+                    "name": "Dogslicer",
+                    "type": "melee",
+                    "system": {
+                        "bonus": {"value": 8},
+                        "damageRolls": {"a": {"damage": "1d6", "damageType": "slashing"}},
+                        "traits": {"value": ["agile", "finesse"]},
+                    },
+                }
+            ],
+        }
+        out = convert_pf2e_monster(sample)
+        self.assertIsNotNone(out)
+        assert out is not None
+        self.assertEqual(out["id"], "pf2e:goblin-warrior")
+        self.assertEqual(out["hp"], 6)
+        self.assertEqual(out["ac"], 16)
+        self.assertEqual(out["initiativeBonus"], 2)
+        self.assertEqual(out["challenge"], {"label": "-1", "numeric": -1.0})
+        self.assertEqual(out["statBlock"]["strikes"][0]["bonus"], 8)
+        self.assertEqual(out["statBlock"]["strikes"][0]["damage"], ["1d6 slashing"])
+
+
+if __name__ == "__main__":
+    unittest.main()

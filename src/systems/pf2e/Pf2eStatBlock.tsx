@@ -1,0 +1,307 @@
+import type { Dnd5eAbilities, Pf2eStatBlockData } from '../../domain/types';
+import { ClickableRollText, RollChip } from '../ClickableRollText';
+import type { StatBlockViewProps } from '../types';
+
+const ABILITY_ORDER: Array<keyof Dnd5eAbilities> = [
+  'str',
+  'dex',
+  'con',
+  'int',
+  'wis',
+  'cha',
+];
+
+function formatMod(mod: number): string {
+  return mod >= 0 ? `+${mod}` : `${mod}`;
+}
+
+export function Pf2eStatBlock({ character, onRoll }: StatBlockViewProps) {
+  const sb = character.statBlock as Pf2eStatBlockData | undefined;
+  if (!sb || sb.system !== 'pf2e') return null;
+
+  const skillEntries = Object.entries(sb.skills);
+  const perceptionStr = formatMod(sb.perception);
+
+  return (
+    <div className="bg-slate-50 border border-slate-300 rounded-lg p-5 text-gray-900 space-y-3 shadow-inner">
+      {/* Header */}
+      <div className="flex items-baseline justify-between gap-2 border-b-2 border-slate-800 pb-1.5">
+        <h3 className="text-2xl font-bold text-slate-900 tracking-tight uppercase">
+          {character.name || 'Unnamed Creature'}
+        </h3>
+        <span className="text-lg font-bold text-slate-800 whitespace-nowrap">
+          Creature {sb.level}
+        </span>
+      </div>
+
+      {/* Traits & Rarity Badges */}
+      <div className="flex flex-wrap gap-1.5">
+        {sb.rarity && sb.rarity !== 'common' && (
+          <span className="px-2 py-0.5 text-xs font-bold uppercase tracking-wide rounded bg-amber-700 text-white">
+            {sb.rarity}
+          </span>
+        )}
+        <span className="px-2 py-0.5 text-xs font-bold uppercase tracking-wide rounded bg-emerald-700 text-white">
+          {sb.size}
+        </span>
+        {sb.traits.map((trait) => (
+          <span
+            key={trait}
+            className="px-2 py-0.5 text-xs font-bold uppercase tracking-wide rounded bg-[#5c1616] text-amber-100"
+          >
+            {trait}
+          </span>
+        ))}
+      </div>
+
+      {/* Perception, Languages, Skills */}
+      <div className="text-sm space-y-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="font-bold">Perception</span>
+          <RollChip
+            label={perceptionStr}
+            expression={`1d20${perceptionStr}`}
+            onRoll={onRoll}
+            className="text-xs"
+          />
+          {sb.senses.length > 0 && (
+            <span className="text-gray-700">; {sb.senses.join(', ')}</span>
+          )}
+        </div>
+
+        {sb.languages.length > 0 && (
+          <div>
+            <span className="font-bold">Languages</span> {sb.languages.join(', ')}
+          </div>
+        )}
+
+        {skillEntries.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1">
+            <span className="font-bold">Skills</span>
+            {skillEntries.map(([skill, bonus]) => {
+              const modStr = formatMod(bonus);
+              return (
+                <RollChip
+                  key={skill}
+                  label={`${skill} ${modStr}`}
+                  expression={`1d20${modStr}`}
+                  onRoll={onRoll}
+                  className="text-xs"
+                />
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Ability Modifiers */}
+      <div className="grid grid-cols-6 gap-2 text-center py-2 border-y border-slate-300">
+        {ABILITY_ORDER.map((abbr) => {
+          const modStr = formatMod(sb.abilities[abbr]);
+          return (
+            <div key={abbr} className="flex flex-col items-center">
+              <span className="text-xs font-bold uppercase text-slate-700">{abbr}</span>
+              <RollChip
+                label={modStr}
+                expression={`1d20${modStr}`}
+                onRoll={onRoll}
+                className="text-xs mt-0.5"
+              />
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Defenses */}
+      <div className="text-sm space-y-1.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <span>
+            <span className="font-bold">AC</span> {sb.ac}
+            {sb.acDetails ? ` (${sb.acDetails})` : ''};
+          </span>
+          <span className="font-bold">Fort</span>
+          <RollChip
+            label={formatMod(sb.saves.fortitude)}
+            expression={`1d20${formatMod(sb.saves.fortitude)}`}
+            onRoll={onRoll}
+            className="text-xs"
+          />
+          <span className="font-bold">Ref</span>
+          <RollChip
+            label={formatMod(sb.saves.reflex)}
+            expression={`1d20${formatMod(sb.saves.reflex)}`}
+            onRoll={onRoll}
+            className="text-xs"
+          />
+          <span className="font-bold">Will</span>
+          <RollChip
+            label={formatMod(sb.saves.will)}
+            expression={`1d20${formatMod(sb.saves.will)}`}
+            onRoll={onRoll}
+            className="text-xs"
+          />
+        </div>
+
+        <div>
+          <span className="font-bold">HP</span> {sb.hp}
+          {sb.hpDetails ? ` (${sb.hpDetails})` : ''}
+          {sb.immunities.length > 0 && (
+            <>
+              ; <span className="font-bold">Immunities</span> {sb.immunities.join(', ')}
+            </>
+          )}
+          {sb.weaknesses.length > 0 && (
+            <>
+              ; <span className="font-bold">Weaknesses</span> {sb.weaknesses.join(', ')}
+            </>
+          )}
+          {sb.resistances.length > 0 && (
+            <>
+              ; <span className="font-bold">Resistances</span> {sb.resistances.join(', ')}
+            </>
+          )}
+        </div>
+
+        <div>
+          <span className="font-bold">Speed</span> {sb.speed}
+        </div>
+      </div>
+
+      {/* Strikes */}
+      {sb.strikes.length > 0 && (
+        <div className="space-y-2 border-t border-slate-300 pt-2">
+          <h4 className="text-base font-bold text-slate-900 uppercase tracking-wide">
+            Strikes
+          </h4>
+          {sb.strikes.map((strike, idx) => {
+            const modStr = formatMod(strike.bonus);
+            return (
+              <div key={`${strike.name}-${idx}`} className="text-sm leading-relaxed">
+                <span className="font-bold capitalize">{strike.attackType}</span>{' '}
+                <span className="font-semibold text-slate-900">{strike.name}</span>{' '}
+                <RollChip
+                  label={modStr}
+                  expression={`1d20${modStr}`}
+                  onRoll={onRoll}
+                  className="text-xs"
+                />
+                {strike.traits.length > 0 && (
+                  <span className="text-gray-600"> ({strike.traits.join(', ')})</span>
+                )}
+                {strike.damage.length > 0 && (
+                  <>
+                    , <span className="font-semibold">Damage</span>{' '}
+                    <ClickableRollText
+                      text={strike.damage.join(' plus ')}
+                      onRoll={onRoll}
+                    />
+                  </>
+                )}
+                {strike.description && (
+                  <div className="text-gray-700 mt-0.5 pl-3 border-l-2 border-slate-300">
+                    <ClickableRollText text={strike.description} onRoll={onRoll} />
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Actions */}
+      {sb.actions.length > 0 && (
+        <div className="space-y-2 border-t border-slate-300 pt-2">
+          <h4 className="text-base font-bold text-slate-900 uppercase tracking-wide">
+            Actions
+          </h4>
+          {sb.actions.map((action, idx) => (
+            <p key={`${action.name}-${idx}`} className="text-sm leading-relaxed">
+              <span className="font-bold text-slate-900">{action.name}</span>{' '}
+              {action.actionCost && (
+                <span className="inline-block text-xs font-mono font-bold px-1.5 py-0.5 rounded bg-slate-800 text-white mr-1">
+                  {action.actionCost}
+                </span>
+              )}
+              <ClickableRollText text={action.description} onRoll={onRoll} />
+            </p>
+          ))}
+        </div>
+      )}
+
+      {/* Passive Traits & Abilities */}
+      {sb.passives.length > 0 && (
+        <div className="space-y-2 border-t border-slate-300 pt-2">
+          <h4 className="text-base font-bold text-slate-900 uppercase tracking-wide">
+            Abilities
+          </h4>
+          {sb.passives.map((item, idx) => (
+            <p key={`${item.name}-${idx}`} className="text-sm leading-relaxed">
+              <span className="font-bold text-slate-900">{item.name}.</span>{' '}
+              <ClickableRollText text={item.description} onRoll={onRoll} />
+            </p>
+          ))}
+        </div>
+      )}
+
+      {/* Spellcasting */}
+      {sb.spellcasting.map((entry, idx) => (
+        <div key={`${entry.name}-${idx}`} className="space-y-1.5 border-t border-slate-300 pt-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h4 className="text-base font-bold text-slate-900 uppercase tracking-wide">
+              {entry.name}
+            </h4>
+            {entry.dc != null && (
+              <span className="text-xs font-semibold bg-slate-200 px-1.5 py-0.5 rounded">
+                DC {entry.dc}
+              </span>
+            )}
+            {entry.attack != null && (
+              <RollChip
+                label={`Attack ${formatMod(entry.attack)}`}
+                expression={`1d20${formatMod(entry.attack)}`}
+                onRoll={onRoll}
+                className="text-xs"
+              />
+            )}
+          </div>
+          {entry.spells.map((spell, sIdx) => (
+            <details key={`${spell.name}-${sIdx}`} className="text-sm bg-white rounded border border-slate-200 px-2.5 py-1.5">
+              <summary className="cursor-pointer font-semibold text-slate-900">
+                {spell.name}{' '}
+                <span className="text-xs font-normal text-slate-500">
+                  (Rank {spell.level}
+                  {spell.time ? ` • Cast ${spell.time}` : ''}
+                  {spell.range ? ` • ${spell.range}` : ''})
+                </span>
+              </summary>
+              {spell.description && (
+                <div className="mt-1.5 text-gray-700 leading-relaxed">
+                  <ClickableRollText text={spell.description} onRoll={onRoll} />
+                </div>
+              )}
+            </details>
+          ))}
+        </div>
+      ))}
+
+      {/* Equipment */}
+      {sb.equipment.length > 0 && (
+        <div className="space-y-1 border-t border-slate-300 pt-2">
+          <h4 className="text-base font-bold text-slate-900 uppercase tracking-wide">
+            Equipment
+          </h4>
+          <p className="text-sm text-gray-800">
+            {sb.equipment.map((eq) => eq.name).join(', ')}
+          </p>
+        </div>
+      )}
+
+      {/* Public Notes / Lore */}
+      {sb.publicNotes && (
+        <div className="border-t border-slate-300 pt-2 text-xs text-gray-600 leading-relaxed">
+          <ClickableRollText text={sb.publicNotes} onRoll={onRoll} />
+        </div>
+      )}
+    </div>
+  );
+}
