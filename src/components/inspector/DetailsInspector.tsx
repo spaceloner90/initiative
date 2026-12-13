@@ -11,34 +11,13 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { parseChallengeOrDefault } from '../../domain/challenge';
-import {
-  COLOR_PALETTE,
-  TURN_MARKER_ID,
-  type CharacterData,
-} from '../../domain/types';
+import { getTurnOrderState } from '../../domain/turnOrder';
+import { COLOR_PALETTE, type CharacterData } from '../../domain/types';
 import { useTrackerStore } from '../../state/useTrackerStore';
 import { saveImageBlob } from '../../storage/imageStore';
 import { ClickableRollText } from '../../systems/ClickableRollText';
 import { getGameSystem } from '../../systems/registry';
 import { SmartPortrait } from '../common/SmartPortrait';
-
-function getActiveTurnCharacter(
-  shelfOrder: string[],
-  characters: Record<string, CharacterData>,
-): CharacterData | undefined {
-  const markerIdx = shelfOrder.indexOf(TURN_MARKER_ID);
-  const orderedIds =
-    markerIdx >= 0
-      ? [...shelfOrder.slice(markerIdx + 1), ...shelfOrder.slice(0, markerIdx)]
-      : shelfOrder;
-
-  for (const id of orderedIds) {
-    if (id !== TURN_MARKER_ID && characters[id]) {
-      return characters[id];
-    }
-  }
-  return undefined;
-}
 
 export function DetailsInspector() {
   const isInspectorOpen = useTrackerStore((s) => s.isInspectorOpen);
@@ -70,7 +49,7 @@ export function DetailsInspector() {
   const [imageUrlDraft, setImageUrlDraft] = useState('');
 
   const activeTurnChar = useMemo(
-    () => getActiveTurnCharacter(shelfOrder, characters),
+    () => getTurnOrderState(shelfOrder, characters).active,
     [shelfOrder, characters],
   );
 

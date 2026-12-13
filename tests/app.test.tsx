@@ -167,25 +167,57 @@ describe('Initiative Tracker UI feature tests', () => {
     expect(useTrackerStore.getState().characters[goblinId].bgColor).toBe('bg-rose-500');
   });
 
-  it('supports Follow Active Turn in DetailsInspector and live-updates on single-click', () => {
+  it('supports Follow Active Turn in DetailsInspector, updates Active Turn banner on Next/Last Turn, and live-updates on single-click', () => {
     render(<App />);
 
-    // Open Inspector with nothing selected -> Follow Active Turn displays Goblin 1 (Active Turn)
+    // Open Inspector with nothing selected -> Follow Active Turn displays Goblin 1
     fireEvent.click(
       within(screen.getByRole('banner')).getByRole('button', { name: 'Details' }),
     );
     const inspector = screen.getByTestId('details-inspector');
+    const banner = screen.getByTestId('active-turn-widget');
+    const nextBtn = screen.getByRole('button', { name: 'Next Turn' });
+    const prevBtn = screen.getByRole('button', { name: 'Last Turn' });
+
+    // Initial state: [TURN_MARKER, Goblin 1, Goblin 2, Goblin 3, Hector]
+    expect(within(banner).getByText('Round 1 · Up First')).toBeInTheDocument();
+    expect(within(banner).getByText('Goblin 1')).toBeInTheDocument();
+    expect(within(banner).getByText('Goblin 2')).toBeInTheDocument();
     expect(within(inspector).getAllByText('Goblin 1').length).toBeGreaterThan(0);
     expect(within(inspector).getByText('Active Turn')).toBeInTheDocument();
 
-    // Single-click Goblin 3 on shelf -> Inspector live-updates immediately
-    const shelf = screen.getByTestId('initiative-shelf');
-    const goblin3Wrapper = within(shelf)
-      .getAllByText('Goblin 3')[0]
-      .closest('[data-card-id]') as HTMLElement;
-    fireEvent.click(goblin3Wrapper.firstElementChild!);
+    // 1st Next Turn steps off Round Marker -> Goblin 1 is now Active Turn (Next: Goblin 2)
+    fireEvent.click(nextBtn);
+    expect(within(banner).getByText('Active Turn')).toBeInTheDocument();
+    expect(within(banner).getByText('Goblin 1')).toBeInTheDocument();
+    expect(within(banner).getByText('Goblin 2')).toBeInTheDocument();
 
+    // 2nd Next Turn advances to Goblin 2 (Next: Goblin 3) — both banner & Follow Turn update!
+    fireEvent.click(nextBtn);
+    expect(within(banner).getByText('Goblin 2')).toBeInTheDocument();
+    expect(within(banner).getByText('Goblin 3')).toBeInTheDocument();
+    expect(within(inspector).getAllByText('Goblin 2').length).toBeGreaterThan(0);
+
+    // 3rd Next Turn advances to Goblin 3 (Next: Hector the Well-Endowed)
+    fireEvent.click(nextBtn);
+    expect(within(banner).getByText('Goblin 3')).toBeInTheDocument();
+    expect(within(banner).getByText('Hector the Well-Endowed')).toBeInTheDocument();
     expect(within(inspector).getAllByText('Goblin 3').length).toBeGreaterThan(0);
+
+    // Last Turn rewinds back to Goblin 2 (Next: Goblin 3)
+    fireEvent.click(prevBtn);
+    expect(within(banner).getByText('Goblin 2')).toBeInTheDocument();
+    expect(within(banner).getByText('Goblin 3')).toBeInTheDocument();
+    expect(within(inspector).getAllByText('Goblin 2').length).toBeGreaterThan(0);
+
+    // Single-click Goblin 1 on shelf -> Inspector overrides Follow Turn with explicit selection
+    const shelf = screen.getByTestId('initiative-shelf');
+    const goblin1Wrapper = within(shelf)
+      .getAllByText('Goblin 1')[0]
+      .closest('[data-card-id]') as HTMLElement;
+    fireEvent.click(goblin1Wrapper.firstElementChild!);
+
+    expect(within(inspector).getAllByText('Goblin 1').length).toBeGreaterThan(0);
     expect(within(inspector).queryByText('Active Turn')).not.toBeInTheDocument();
   });
 

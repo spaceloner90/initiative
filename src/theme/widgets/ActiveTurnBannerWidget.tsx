@@ -1,28 +1,9 @@
 import { ChevronRight, Heart, Shield, Swords, Users } from 'lucide-react';
 import { useMemo } from 'react';
-import { TURN_MARKER_ID, type CharacterData } from '../../domain/types';
-import { useTrackerStore } from '../../state/useTrackerStore';
 import { SmartPortrait } from '../../components/common/SmartPortrait';
+import { getTurnOrderState } from '../../domain/turnOrder';
+import { useTrackerStore } from '../../state/useTrackerStore';
 import { useTheme } from '../useTheme';
-
-function getTurnQueue(
-  shelfOrder: string[],
-  characters: Record<string, CharacterData>,
-): CharacterData[] {
-  const markerIdx = shelfOrder.indexOf(TURN_MARKER_ID);
-  const rotated =
-    markerIdx >= 0
-      ? [...shelfOrder.slice(markerIdx + 1), ...shelfOrder.slice(0, markerIdx)]
-      : shelfOrder;
-
-  const queue: CharacterData[] = [];
-  for (const id of rotated) {
-    if (id !== TURN_MARKER_ID && characters[id]) {
-      queue.push(characters[id]);
-    }
-  }
-  return queue;
-}
 
 /**
  * Optional, swappable Encounter Pulse & Active Turn Banner widget.
@@ -32,19 +13,17 @@ export function ActiveTurnBannerWidget() {
   const { widgetsEnabled } = useTheme();
   const shelfOrder = useTrackerStore((s) => s.shelfOrder);
   const characters = useTrackerStore((s) => s.characters);
+  const turnNumber = useTrackerStore((s) => s.turnNumber);
   const isHpHidden = useTrackerStore((s) => s.isHpHidden);
   const setSelection = useTrackerStore((s) => s.setSelection);
   const openInspector = useTrackerStore((s) => s.openInspector);
 
-  const queue = useMemo(
-    () => getTurnQueue(shelfOrder, characters),
+  const { isAtRoundBoundary, queue, active, onDeck, nextStartsNewRound } = useMemo(
+    () => getTurnOrderState(shelfOrder, characters),
     [shelfOrder, characters],
   );
 
-  if (!widgetsEnabled || queue.length === 0) return null;
-
-  const active = queue[0];
-  const onDeck = queue.length > 1 ? queue[1] : null;
+  if (!widgetsEnabled || !active) return null;
   const aliveCount = queue.filter((c) => c.hp > 0).length;
   const bloodiedCount = queue.filter(
     (c) => c.hp > 0 && c.totalHp > 0 && c.hp <= c.totalHp / 2,
@@ -97,7 +76,7 @@ export function ActiveTurnBannerWidget() {
           <div className="flex items-center gap-1.5">
             <span className="t-accent-pill inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded">
               <Swords className="w-2.5 h-2.5" />
-              Active Turn
+              {isAtRoundBoundary ? `Round ${turnNumber} · Up First` : 'Active Turn'}
             </span>
             {active.ac !== undefined && (
               <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold opacity-75">
@@ -138,7 +117,9 @@ export function ActiveTurnBannerWidget() {
             className="hidden md:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg t-btn-soft border transition-colors cursor-pointer max-w-[200px]"
             title={`Up next: ${onDeck.name}`}
           >
-            <span className="opacity-65 font-semibold">Next</span>
+            <span className="opacity-65 font-semibold">
+              {nextStartsNewRound ? 'Next Rnd' : 'Next'}
+            </span>
             <ChevronRight className="w-3 h-3 opacity-50 flex-shrink-0" />
             <span className="font-semibold truncate">{onDeck.name || 'Unnamed'}</span>
           </button>
