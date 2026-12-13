@@ -208,7 +208,7 @@ export interface LogEntry {
   tieNote?: boolean;
 }
 
-export type ContainerZone = 'shelf' | 'compendium';
+export type ContainerZone = 'shelf' | 'compendium' | 'reference';
 
 export const COLOR_PALETTE = [
   'bg-red-500',

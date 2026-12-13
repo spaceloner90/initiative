@@ -88,6 +88,7 @@ export interface TrackerState {
 
   selectedIds: string[];
   selectedZone: ContainerZone | null;
+  selectedReferences: Record<string, { entry: CharacterData; packName: string }>;
 
   isHpHidden: boolean;
   isCompendiumOpen: boolean;
@@ -116,7 +117,12 @@ export interface TrackerState {
   resetAllData: () => Promise<void>;
 
   // Selection
-  selectCard: (id: string, zone: ContainerZone, shiftKey: boolean) => void;
+  selectCard: (id: string, zone: 'shelf' | 'compendium', shiftKey: boolean) => void;
+  selectReferenceCard: (
+    entry: CharacterData,
+    packName: string,
+    shiftKey: boolean,
+  ) => void;
   setSelection: (ids: string[], zone: ContainerZone | null) => void;
   clearSelection: () => void;
 
@@ -131,7 +137,8 @@ export interface TrackerState {
   reorderShelf: (activeId: string, overId: string) => void;
   spawnEntryToShelf: (source: CharacterData) => CharacterData;
   copyCompendiumToShelf: (compendiumCharId: string) => void;
-  saveSelectedShelfToLibrary: () => void;
+  saveSelectedToLibrary: () => void;
+  openNotesForSelection: () => void;
 
   // Character mutations
   updateCharacterFields: (id: string, patch: Partial<CharacterData>) => void;
@@ -181,6 +188,7 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
 
   selectedIds: [],
   selectedZone: null,
+  selectedReferences: {},
 
   isHpHidden: false,
   isCompendiumOpen: false,
@@ -293,6 +301,7 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
       turnNumber: 1,
       selectedIds: [],
       selectedZone: null,
+      selectedReferences: {},
       isHpHidden: false,
       zoom: 1,
       activeCompendiumTab: 'library',
@@ -314,7 +323,11 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
     set((state) => {
       if (shiftKey) {
         if (state.selectedZone && state.selectedZone !== zone) {
-          return { selectedIds: [id], selectedZone: zone };
+          return {
+            selectedIds: [id],
+            selectedZone: zone,
+            selectedReferences: {},
+          };
         }
         const exists = state.selectedIds.includes(id);
         const nextIds = exists
@@ -323,13 +336,55 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
         return {
           selectedIds: nextIds,
           selectedZone: nextIds.length > 0 ? zone : null,
+          selectedReferences: {},
         };
       }
 
-      if (state.selectedIds.length === 1 && state.selectedIds[0] === id) {
-        return { selectedIds: [], selectedZone: null };
+      if (
+        state.selectedZone === zone &&
+        state.selectedIds.length === 1 &&
+        state.selectedIds[0] === id
+      ) {
+        return { selectedIds: [], selectedZone: null, selectedReferences: {} };
       }
-      return { selectedIds: [id], selectedZone: zone };
+      return { selectedIds: [id], selectedZone: zone, selectedReferences: {} };
+    });
+  },
+
+  selectReferenceCard: (entry, packName, shiftKey) => {
+    set((state) => {
+      const id = entry.id;
+      if (shiftKey && state.selectedZone === 'reference') {
+        const exists = state.selectedIds.includes(id);
+        const nextRefs = { ...state.selectedReferences };
+        let nextIds: string[];
+        if (exists) {
+          nextIds = state.selectedIds.filter((x) => x !== id);
+          delete nextRefs[id];
+        } else {
+          nextIds = [...state.selectedIds, id];
+          nextRefs[id] = { entry, packName };
+        }
+        return {
+          selectedIds: nextIds,
+          selectedZone: nextIds.length > 0 ? 'reference' : null,
+          selectedReferences: nextRefs,
+        };
+      }
+
+      if (
+        state.selectedZone === 'reference' &&
+        state.selectedIds.length === 1 &&
+        state.selectedIds[0] === id
+      ) {
+        return { selectedIds: [], selectedZone: null, selectedReferences: {} };
+      }
+
+      return {
+        selectedIds: [id],
+        selectedZone: 'reference',
+        selectedReferences: { [id]: { entry, packName } },
+      };
     });
   },
 
@@ -337,11 +392,12 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
     set({
       selectedIds: ids,
       selectedZone: ids.length > 0 ? zone : null,
+      selectedReferences: zone === 'reference' ? get().selectedReferences : {},
     });
   },
 
   clearSelection: () => {
-    set({ selectedIds: [], selectedZone: null });
+    set({ selectedIds: [], selectedZone: null, selectedReferences: {} });
   },
 
   addBlankOrSelectedCharacter: () => {
@@ -349,6 +405,14 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
     if (state.selectedZone === 'compendium' && state.selectedIds.length > 0) {
       for (const id of state.selectedIds) {
         get().copyCompendiumToShelf(id);
+      }
+      return;
+    }
+
+    if (state.selectedZone === 'reference' && state.selectedIds.length > 0) {
+      for (const id of state.selectedIds) {
+        const ref = state.selectedReferences[id];
+        if (ref) get().spawnEntryToShelf(ref.entry);
       }
       return;
     }
@@ -378,7 +442,12 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
 
   duplicateSelected: () => {
     const state = get();
-    if (state.selectedIds.length === 0 || !state.selectedZone) return;
+    if (
+      state.selectedIds.length === 0 ||
+      (state.selectedZone !== 'shelf' && state.selectedZone !== 'compendium')
+    ) {
+      return;
+    }
 
     const targetZone = state.selectedZone;
     const nextChars = { ...state.characters };
@@ -428,6 +497,9 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
 
   removeSelected: async () => {
     const state = get();
+    if (state.selectedZone !== 'shelf' && state.selectedZone !== 'compendium') {
+      return;
+    }
     const toRemove = state.selectedIds.filter((id) => id !== TURN_MARKER_ID);
     if (toRemove.length === 0) return;
 
@@ -455,6 +527,7 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
       compendiumOrder: state.compendiumOrder.filter((id) => !removeSet.has(id)),
       selectedIds: [],
       selectedZone: null,
+      selectedReferences: {},
     });
 
     await deleteCharactersBulk(toRemove);
@@ -624,16 +697,24 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
     get().spawnEntryToShelf(source);
   },
 
-  saveSelectedShelfToLibrary: () => {
+  saveSelectedToLibrary: () => {
     const state = get();
-    if (state.selectedZone !== 'shelf' || state.selectedIds.length === 0) return;
+    if (
+      state.selectedIds.length === 0 ||
+      (state.selectedZone !== 'shelf' && state.selectedZone !== 'reference')
+    ) {
+      return;
+    }
 
     const copies: CharacterData[] = [];
     const nextChars = { ...state.characters };
 
     for (const id of state.selectedIds) {
       if (id === TURN_MARKER_ID) continue;
-      const source = state.characters[id];
+      const source =
+        state.selectedZone === 'reference'
+          ? state.selectedReferences[id]?.entry
+          : state.characters[id];
       if (!source) continue;
       const copy: CharacterData = {
         ...source,
@@ -660,6 +741,19 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
           : `Saved ${copies.length} characters to My Library.`,
     });
     scheduleMetaPersist(get);
+  },
+
+  openNotesForSelection: () => {
+    const state = get();
+    if (state.selectedIds.length === 0 || !state.selectedZone) return;
+    if (state.selectedZone === 'reference') {
+      const ref = state.selectedReferences[state.selectedIds[0]];
+      if (ref) {
+        set({ previewReference: ref, activeModal: 'notes' });
+      }
+      return;
+    }
+    set({ previewReference: null, activeModal: 'notes' });
   },
 
   updateCharacterFields: (id, patch) => {
@@ -694,6 +788,7 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
 
   toggleStatusOnSelected: (symbol) => {
     const state = get();
+    if (state.selectedZone !== 'shelf') return;
     const validIds = state.selectedIds.filter((id) => Boolean(state.characters[id]));
     if (validIds.length === 0) return;
 
@@ -721,6 +816,7 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
 
   clearStatusesOnSelected: () => {
     const state = get();
+    if (state.selectedZone !== 'shelf') return;
     const nextChars = { ...state.characters };
     const dirty: CharacterData[] = [];
 

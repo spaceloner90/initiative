@@ -32,7 +32,7 @@ function CompendiumRow({
   isSelected: boolean;
   isScrolling: boolean;
   showSourceBadge: boolean;
-  onSelect: (id: string, shiftKey: boolean) => void;
+  onSelect: (item: DisplayItem, shiftKey: boolean) => void;
   onAddToShelf: (entry: CharacterData) => void;
   onCopyToLibrary: (entry: CharacterData) => void;
   onOpenNotes: (item: DisplayItem) => void;
@@ -43,9 +43,7 @@ function CompendiumRow({
 
   return (
     <div
-      onClick={(e) => {
-        if (!isReadOnly) onSelect(entry.id, e.shiftKey);
-      }}
+      onClick={(e) => onSelect(item, e.shiftKey)}
       onDoubleClick={() => onAddToShelf(entry)}
       onContextMenu={(e) => {
         if (isReadOnly) return;
@@ -195,6 +193,7 @@ export function CompendiumDrawer() {
   const setMinChallenge = useTrackerStore((s) => s.setMinChallenge);
   const setMaxChallenge = useTrackerStore((s) => s.setMaxChallenge);
   const selectCard = useTrackerStore((s) => s.selectCard);
+  const selectReferenceCard = useTrackerStore((s) => s.selectReferenceCard);
   const spawnEntryToShelf = useTrackerStore((s) => s.spawnEntryToShelf);
   const copyEntryToLibrary = useTrackerStore((s) => s.copyEntryToLibrary);
   const importReferencePackToLibrary = useTrackerStore(
@@ -291,8 +290,17 @@ export function CompendiumDrawer() {
     overscan: 2,
   });
 
+  const handleSelectItem = (item: DisplayItem, shiftKey: boolean) => {
+    if (item.isReadOnly) {
+      selectReferenceCard(item.entry, item.sourceLabel, shiftKey);
+    } else {
+      selectCard(item.entry.id, 'compendium', shiftKey);
+    }
+  };
+
   const handleOpenNotes = (item: DisplayItem) => {
     if (item.isReadOnly) {
+      selectReferenceCard(item.entry, item.sourceLabel, false);
       openReferencePreview(item.entry, item.sourceLabel);
     } else {
       selectCard(item.entry.id, 'compendium', false);
@@ -492,10 +500,9 @@ export function CompendiumDrawer() {
             >
               {virtualizer.getVirtualItems().map((vRow) => {
                 const item = filteredItems[vRow.index];
-                const isSelected =
-                  !item.isReadOnly &&
-                  selectedZone === 'compendium' &&
-                  selectedIds.includes(item.entry.id);
+                const isSelected = item.isReadOnly
+                  ? selectedZone === 'reference' && selectedIds.includes(item.entry.id)
+                  : selectedZone === 'compendium' && selectedIds.includes(item.entry.id);
                 return (
                   <div
                     key={`${item.sourceId}-${item.entry.id}`}
@@ -513,7 +520,7 @@ export function CompendiumDrawer() {
                       isSelected={isSelected}
                       isScrolling={virtualizer.isScrolling}
                       showSourceBadge={searchScope === 'all'}
-                      onSelect={(id, shift) => selectCard(id, 'compendium', shift)}
+                      onSelect={handleSelectItem}
                       onAddToShelf={(entry) => spawnEntryToShelf(entry)}
                       onCopyToLibrary={(entry) => copyEntryToLibrary(entry)}
                       onOpenNotes={handleOpenNotes}

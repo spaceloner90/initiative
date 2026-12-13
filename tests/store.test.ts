@@ -115,7 +115,7 @@ describe('useTrackerStore', () => {
   it('saves selected shelf characters as clean copies into My Library', () => {
     const hectorId = useTrackerStore.getState().shelfOrder[4];
     useTrackerStore.getState().selectCard(hectorId, 'shelf', false);
-    useTrackerStore.getState().saveSelectedShelfToLibrary();
+    useTrackerStore.getState().saveSelectedToLibrary();
 
     const state = useTrackerStore.getState();
     expect(state.compendiumOrder).toHaveLength(2);

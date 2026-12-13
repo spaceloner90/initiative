@@ -22,6 +22,7 @@ vi.mock('../src/storage/imageStore', () => ({
 import { CompendiumDrawer } from '../src/components/compendium/CompendiumDrawer';
 import { CompendiumDataModal } from '../src/components/modals/CompendiumDataModal';
 import { NotesModal } from '../src/components/modals/NotesModal';
+import { ActionToolbar } from '../src/components/shelf/ActionToolbar';
 import { useTrackerStore } from '../src/state/useTrackerStore';
 import { putCharacter, putCharactersBulk } from '../src/storage/db';
 import { exportCompendiumToJson } from '../src/storage/importExport';
@@ -260,5 +261,75 @@ describe('Tabbed CompendiumDrawer, Reference Packs & Versioned JSON', () => {
     const compIds = useTrackerStore.getState().compendiumOrder;
     expect(compIds).toHaveLength(1);
     expect(useTrackerStore.getState().characters[compIds[0]].name).toBe('Custom Ogre');
+  });
+
+  it('enforces mutually exclusive selection and exact action button matrix across shelf, library, and reference zones', async () => {
+    render(
+      <>
+        <ActionToolbar />
+        <NotesModal />
+      </>,
+    );
+
+    const removeBtn = screen.getByRole('button', { name: 'Remove (DELETE)' });
+    const copyBtn = screen.getByRole('button', { name: 'Copy (C)' });
+    const addStatusBtn = screen.getByRole('button', { name: 'Add Status (S)' });
+    const clearStatusesBtn = screen.getByRole('button', { name: 'Clear Statuses (X)' });
+    const notesBtn = screen.getByRole('button', { name: 'Notes (N)' });
+    const saveToLibBtn = screen.getByRole('button', { name: 'Save to Library' });
+
+    // 1. Shelf card selected -> all 6 contextual actions enabled
+    const shelfId = useTrackerStore.getState().shelfOrder[1];
+    act(() => {
+      useTrackerStore.getState().selectCard(shelfId, 'shelf', false);
+    });
+    expect(removeBtn).toBeEnabled();
+    expect(copyBtn).toBeEnabled();
+    expect(addStatusBtn).toBeEnabled();
+    expect(clearStatusesBtn).toBeEnabled();
+    expect(notesBtn).toBeEnabled();
+    expect(saveToLibBtn).toBeEnabled();
+
+    // 2. Selecting a My Library card clears shelf focus; status buttons & Save to Library disabled
+    const libId = useTrackerStore.getState().compendiumOrder[0];
+    act(() => {
+      useTrackerStore.getState().selectCard(libId, 'compendium', false);
+    });
+    expect(useTrackerStore.getState().selectedZone).toBe('compendium');
+    expect(useTrackerStore.getState().selectedIds).toEqual([libId]);
+    expect(removeBtn).toBeEnabled();
+    expect(copyBtn).toBeEnabled();
+    expect(notesBtn).toBeEnabled();
+    expect(addStatusBtn).toBeDisabled();
+    expect(clearStatusesBtn).toBeDisabled();
+    expect(saveToLibBtn).toBeDisabled();
+
+    // 3. Selecting a Reference Pack card clears library focus; only Add + Notes + Save to Library work
+    await act(async () => {
+      await useTrackerStore.getState().ensureReferencePackLoaded('pf2e_core');
+      const dragon = useTrackerStore.getState().referencePacks.pf2e_core[0];
+      useTrackerStore.getState().selectReferenceCard(dragon, 'PF2e Core', false);
+    });
+    expect(useTrackerStore.getState().selectedZone).toBe('reference');
+    expect(removeBtn).toBeDisabled();
+    expect(copyBtn).toBeDisabled();
+    expect(addStatusBtn).toBeDisabled();
+    expect(clearStatusesBtn).toBeDisabled();
+    expect(notesBtn).toBeEnabled();
+    expect(saveToLibBtn).toBeEnabled();
+
+    // Clicking Notes (N) opens read-only NotesModal for the selected reference entry
+    fireEvent.click(notesBtn);
+    expect(
+      screen.getByRole('dialog', { name: 'Notes for Adamantine Dragon' }),
+    ).toBeInTheDocument();
+
+    // Add Character (A) spawns the selected reference entry to the shelf
+    fireEvent.click(screen.getByRole('button', { name: 'Add Character (A)' }));
+    expect(useTrackerStore.getState().shelfOrder).toHaveLength(6);
+
+    // Save to Library copies the selected reference entry to My Library
+    fireEvent.click(saveToLibBtn);
+    expect(useTrackerStore.getState().compendiumOrder).toHaveLength(2);
   });
 });

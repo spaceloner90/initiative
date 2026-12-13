@@ -61,7 +61,11 @@ export function useKeyboardShortcuts(onTriggerD20: () => void) {
         return;
       }
 
-      const hasSelection = state.selectedIds.length > 0;
+      const hasSelection = state.selectedIds.length > 0 && state.selectedZone !== null;
+      const isShelf = hasSelection && state.selectedZone === 'shelf';
+      const canRemoveOrCopy =
+        hasSelection &&
+        (state.selectedZone === 'shelf' || state.selectedZone === 'compendium');
 
       switch (event.code) {
         case 'Space':
@@ -77,19 +81,19 @@ export function useKeyboardShortcuts(onTriggerD20: () => void) {
           state.addBlankOrSelectedCharacter();
           break;
         case 'KeyC':
-          if (hasSelection) {
+          if (canRemoveOrCopy) {
             event.preventDefault();
             state.duplicateSelected();
           }
           break;
         case 'KeyS':
-          if (hasSelection) {
+          if (isShelf) {
             event.preventDefault();
             state.setActiveModal('status');
           }
           break;
         case 'KeyX':
-          if (hasSelection) {
+          if (isShelf) {
             event.preventDefault();
             state.clearStatusesOnSelected();
           }
@@ -97,11 +101,11 @@ export function useKeyboardShortcuts(onTriggerD20: () => void) {
         case 'KeyN':
           if (hasSelection) {
             event.preventDefault();
-            state.setActiveModal('notes');
+            state.openNotesForSelection();
           }
           break;
         case 'Delete':
-          if (hasSelection) {
+          if (canRemoveOrCopy) {
             event.preventDefault();
             void state.removeSelected();
           }

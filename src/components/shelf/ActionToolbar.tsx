@@ -13,16 +13,22 @@ export function ActionToolbar() {
   );
   const removeSelected = useTrackerStore((s) => s.removeSelected);
   const duplicateSelected = useTrackerStore((s) => s.duplicateSelected);
-  const saveSelectedShelfToLibrary = useTrackerStore(
-    (s) => s.saveSelectedShelfToLibrary,
-  );
+  const saveSelectedToLibrary = useTrackerStore((s) => s.saveSelectedToLibrary);
   const clearStatusesOnSelected = useTrackerStore((s) => s.clearStatusesOnSelected);
+  const openNotesForSelection = useTrackerStore((s) => s.openNotesForSelection);
   const setActiveModal = useTrackerStore((s) => s.setActiveModal);
   const toggleHpHidden = useTrackerStore((s) => s.toggleHpHidden);
   const resetAllData = useTrackerStore((s) => s.resetAllData);
 
-  const hasSelection = selectedIds.length > 0;
-  const hasShelfSelection = hasSelection && selectedZone === 'shelf';
+  const hasSelection = selectedIds.length > 0 && selectedZone !== null;
+  const isShelf = hasSelection && selectedZone === 'shelf';
+  const isLibrary = hasSelection && selectedZone === 'compendium';
+  const isReference = hasSelection && selectedZone === 'reference';
+
+  const canRemoveOrCopy = isShelf || isLibrary;
+  const canEditStatuses = isShelf;
+  const canOpenNotes = isShelf || isLibrary || isReference;
+  const canSaveToLibrary = isShelf || isReference;
 
   return (
     <div className="mt-8 text-center space-y-4">
@@ -67,10 +73,10 @@ export function ActionToolbar() {
       <div className="flex flex-wrap justify-center gap-3">
         <button
           type="button"
-          disabled={!hasSelection}
+          disabled={!canRemoveOrCopy}
           onClick={() => void removeSelected()}
           className={`font-bold py-2 px-4 rounded-lg shadow-md transition-all text-white ${
-            hasSelection
+            canRemoveOrCopy
               ? 'bg-red-600 hover:bg-red-700 cursor-pointer'
               : 'bg-gray-400 opacity-50 cursor-not-allowed'
           }`}
@@ -79,10 +85,10 @@ export function ActionToolbar() {
         </button>
         <button
           type="button"
-          disabled={!hasSelection}
+          disabled={!canRemoveOrCopy}
           onClick={duplicateSelected}
           className={`font-bold py-2 px-4 rounded-lg shadow-md transition-all text-white ${
-            hasSelection
+            canRemoveOrCopy
               ? 'bg-teal-600 hover:bg-teal-700 cursor-pointer'
               : 'bg-gray-400 opacity-50 cursor-not-allowed'
           }`}
@@ -91,10 +97,10 @@ export function ActionToolbar() {
         </button>
         <button
           type="button"
-          disabled={!hasSelection}
+          disabled={!canEditStatuses}
           onClick={() => setActiveModal('status')}
           className={`font-bold py-2 px-4 rounded-lg shadow-md transition-all text-white ${
-            hasSelection
+            canEditStatuses
               ? 'bg-purple-600 hover:bg-purple-700 cursor-pointer'
               : 'bg-gray-400 opacity-50 cursor-not-allowed'
           }`}
@@ -103,10 +109,10 @@ export function ActionToolbar() {
         </button>
         <button
           type="button"
-          disabled={!hasSelection}
+          disabled={!canEditStatuses}
           onClick={clearStatusesOnSelected}
           className={`font-bold py-2 px-4 rounded-lg shadow-md transition-all text-white ${
-            hasSelection
+            canEditStatuses
               ? 'bg-yellow-500 hover:bg-yellow-600 cursor-pointer'
               : 'bg-gray-400 opacity-50 cursor-not-allowed'
           }`}
@@ -115,10 +121,10 @@ export function ActionToolbar() {
         </button>
         <button
           type="button"
-          disabled={!hasSelection}
-          onClick={() => setActiveModal('notes')}
+          disabled={!canOpenNotes}
+          onClick={openNotesForSelection}
           className={`font-bold py-2 px-4 rounded-lg shadow-md transition-all text-white ${
-            hasSelection
+            canOpenNotes
               ? 'bg-indigo-600 hover:bg-indigo-700 cursor-pointer'
               : 'bg-gray-400 opacity-50 cursor-not-allowed'
           }`}
@@ -127,10 +133,10 @@ export function ActionToolbar() {
         </button>
         <button
           type="button"
-          disabled={!hasShelfSelection}
-          onClick={saveSelectedShelfToLibrary}
+          disabled={!canSaveToLibrary}
+          onClick={saveSelectedToLibrary}
           className={`font-bold py-2 px-4 rounded-lg shadow-md transition-all text-white ${
-            hasShelfSelection
+            canSaveToLibrary
               ? 'bg-sky-600 hover:bg-sky-700 cursor-pointer'
               : 'bg-gray-400 opacity-50 cursor-not-allowed'
           }`}
