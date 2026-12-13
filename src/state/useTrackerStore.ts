@@ -115,6 +115,8 @@ export interface TrackerState {
   // Lifecycle
   initialize: () => Promise<void>;
   resetAllData: () => Promise<void>;
+  clearTracker: () => Promise<void>;
+  clearLibrary: () => Promise<void>;
 
   // Selection
   selectCard: (id: string, zone: 'shelf' | 'compendium', shiftKey: boolean) => void;
@@ -316,6 +318,95 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
     });
 
     await putCharactersBulk(Object.values(defaults.characters));
+    scheduleMetaPersist(get);
+  },
+
+  clearTracker: async () => {
+    const state = get();
+    const toRemove = state.shelfOrder.filter((id) => id !== TURN_MARKER_ID);
+    const nextChars = { ...state.characters };
+    const candidateImageKeys = new Set<string>();
+
+    for (const id of toRemove) {
+      const char = nextChars[id];
+      if (char && isIndexedDbImageKey(char.bgImageKey)) {
+        candidateImageKeys.add(char.bgImageKey);
+      }
+      delete nextChars[id];
+    }
+
+    const stillUsedImages = new Set(
+      Object.values(nextChars)
+        .map((c) => c.bgImageKey)
+        .filter(isIndexedDbImageKey),
+    );
+
+    const logEntry = makeLogEntry({
+      kind: 'system',
+      message: 'Cleared the initiative tracker.',
+    });
+
+    set((s) => ({
+      characters: nextChars,
+      shelfOrder: [TURN_MARKER_ID],
+      turnNumber: 1,
+      selectedIds: s.selectedZone === 'shelf' ? [] : s.selectedIds,
+      selectedZone: s.selectedZone === 'shelf' ? null : s.selectedZone,
+      logs: [...s.logs, logEntry].slice(-MAX_LOG_ENTRIES),
+      contextMenu: null,
+    }));
+
+    await deleteCharactersBulk(toRemove);
+    for (const imgKey of candidateImageKeys) {
+      if (!stillUsedImages.has(imgKey)) {
+        await deleteImageBlob(imgKey);
+      }
+    }
+    scheduleMetaPersist(get);
+  },
+
+  clearLibrary: async () => {
+    const state = get();
+    const toRemove = [...state.compendiumOrder];
+    if (toRemove.length === 0) return;
+
+    const nextChars = { ...state.characters };
+    const candidateImageKeys = new Set<string>();
+
+    for (const id of toRemove) {
+      const char = nextChars[id];
+      if (char && isIndexedDbImageKey(char.bgImageKey)) {
+        candidateImageKeys.add(char.bgImageKey);
+      }
+      delete nextChars[id];
+    }
+
+    const stillUsedImages = new Set(
+      Object.values(nextChars)
+        .map((c) => c.bgImageKey)
+        .filter(isIndexedDbImageKey),
+    );
+
+    const logEntry = makeLogEntry({
+      kind: 'system',
+      message: 'Cleared My Library.',
+    });
+
+    set((s) => ({
+      characters: nextChars,
+      compendiumOrder: [],
+      selectedIds: s.selectedZone === 'compendium' ? [] : s.selectedIds,
+      selectedZone: s.selectedZone === 'compendium' ? null : s.selectedZone,
+      logs: [...s.logs, logEntry].slice(-MAX_LOG_ENTRIES),
+      contextMenu: null,
+    }));
+
+    await deleteCharactersBulk(toRemove);
+    for (const imgKey of candidateImageKeys) {
+      if (!stillUsedImages.has(imgKey)) {
+        await deleteImageBlob(imgKey);
+      }
+    }
     scheduleMetaPersist(get);
   },
 

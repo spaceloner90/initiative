@@ -125,6 +125,30 @@ describe('useTrackerStore', () => {
     expect(saved.statuses).toEqual([]);
   });
 
+  it('clears the tracker without affecting My Library, and clears My Library without affecting the tracker', async () => {
+    const initialCompId = useTrackerStore.getState().compendiumOrder[0];
+    useTrackerStore.getState().setTurnNumber(5);
+
+    // Clear Tracker -> shelf resets to [TURN_MARKER_ID] at Turn 1, My Library untouched
+    await useTrackerStore.getState().clearTracker();
+    let state = useTrackerStore.getState();
+    expect(state.shelfOrder).toEqual([TURN_MARKER_ID]);
+    expect(state.turnNumber).toBe(1);
+    expect(state.compendiumOrder).toEqual([initialCompId]);
+    expect(state.characters[initialCompId]).toBeDefined();
+
+    // Add a character back to the shelf, then Clear Library -> shelf stays intact, My Library empties
+    useTrackerStore.getState().addBlankOrSelectedCharacter();
+    const addedShelfId = useTrackerStore.getState().shelfOrder[1];
+
+    await useTrackerStore.getState().clearLibrary();
+    state = useTrackerStore.getState();
+    expect(state.compendiumOrder).toEqual([]);
+    expect(state.characters[initialCompId]).toBeUndefined();
+    expect(state.shelfOrder).toEqual([TURN_MARKER_ID, addedShelfId]);
+    expect(state.characters[addedShelfId]).toBeDefined();
+  });
+
   it('logs dice rolls and errors cleanly', () => {
     useTrackerStore.getState().executeRollExpression('1d20+5');
     const last = useTrackerStore.getState().logs.at(-1);

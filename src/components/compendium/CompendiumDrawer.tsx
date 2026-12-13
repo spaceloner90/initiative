@@ -562,7 +562,7 @@ export function CompendiumDrawer() {
               onClick={() => setActiveModal('compendiumData')}
               className="w-full text-xs font-bold bg-gray-600 hover:bg-gray-700 text-white py-2 px-3 rounded-md transition-colors cursor-pointer"
             >
-              Manage My Library Data (JSON)
+              Manage My Library Data
             </button>
           )}
         </div>

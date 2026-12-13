@@ -10,6 +10,7 @@ export function CompendiumDataModal() {
   const replaceCompendiumFromJson = useTrackerStore(
     (s) => s.replaceCompendiumFromJson,
   );
+  const clearLibrary = useTrackerStore((s) => s.clearLibrary);
   const addLog = useTrackerStore((s) => s.addLog);
 
   const [jsonText, setJsonText] = useState('');
@@ -65,15 +66,32 @@ export function CompendiumDataModal() {
         onClick={(e) => e.stopPropagation()}
         className="bg-white rounded-xl shadow-2xl p-6 w-full max-w-2xl h-full max-h-[80vh] flex flex-col"
       >
-        <div className="flex justify-between items-center mb-3 flex-shrink-0">
+        <div className="flex justify-between items-center mb-3 flex-shrink-0 gap-2 flex-wrap">
           <h2 className="text-xl font-bold text-gray-800">
-            Compendium Data (Import / Export)
+            My Library Data (Import / Export)
           </h2>
           <div className="flex gap-2">
             <button
               type="button"
+              disabled={saving || compendiumOrder.length === 0}
+              onClick={async () => {
+                if (
+                  window.confirm(
+                    `Clear all ${compendiumOrder.length} entries from My Library? (Your active tracker will not be affected.)`,
+                  )
+                ) {
+                  await clearLibrary();
+                  setActiveModal('none');
+                }
+              }}
+              className="bg-red-700 hover:bg-red-800 disabled:bg-gray-300 disabled:text-gray-500 disabled:cursor-not-allowed text-white font-bold py-2 px-3.5 rounded-lg text-sm cursor-pointer transition-colors"
+            >
+              Clear Library
+            </button>
+            <button
+              type="button"
               onClick={() => setActiveModal('none')}
-              className="bg-gray-200 hover:bg-gray-300 text-gray-800 font-semibold py-2 px-4 rounded-lg cursor-pointer"
+              className="bg-gray-200 hover:bg-gray-300 text-gray-800 font-semibold py-2 px-4 rounded-lg text-sm cursor-pointer"
             >
               Cancel
             </button>
@@ -81,7 +99,7 @@ export function CompendiumDataModal() {
               type="button"
               disabled={saving}
               onClick={() => void handleSave()}
-              className="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-lg shadow cursor-pointer disabled:opacity-50"
+              className="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-lg text-sm shadow cursor-pointer disabled:opacity-50"
             >
               {saving ? 'Saving...' : 'Done'}
             </button>

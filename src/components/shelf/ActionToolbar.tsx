@@ -18,7 +18,7 @@ export function ActionToolbar() {
   const openNotesForSelection = useTrackerStore((s) => s.openNotesForSelection);
   const setActiveModal = useTrackerStore((s) => s.setActiveModal);
   const toggleHpHidden = useTrackerStore((s) => s.toggleHpHidden);
-  const resetAllData = useTrackerStore((s) => s.resetAllData);
+  const clearTracker = useTrackerStore((s) => s.clearTracker);
 
   const hasSelection = selectedIds.length > 0 && selectedZone !== null;
   const isShelf = hasSelection && selectedZone === 'shelf';
@@ -163,15 +163,15 @@ export function ActionToolbar() {
           onClick={() => {
             if (
               window.confirm(
-                'Clear all encounter, compendium, and log data and restore the default scene?',
+                'Clear all characters from the initiative tracker? (My Library will not be affected.)',
               )
             ) {
-              void resetAllData();
+              void clearTracker();
             }
           }}
           className="bg-red-800 hover:bg-red-900 text-white font-bold py-2 px-5 rounded-lg shadow-md transition-colors cursor-pointer"
         >
-          Clear All Data
+          Clear Tracker
         </button>
       </div>
     </div>
