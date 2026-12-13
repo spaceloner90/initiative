@@ -1,0 +1,18 @@
+# Raw third-party source dumps (too large for git)
+pf2e-packs/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Node / Build outputs
+node_modules/
+dist/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
