@@ -2,22 +2,32 @@ import {
   BookmarkPlus,
   ChevronDown,
   ChevronRight,
+  FileCode2,
   Lock,
   Palette,
   Pencil,
   Plus,
   Radio,
+  SlidersHorizontal,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { parseChallengeOrDefault } from '../../domain/challenge';
 import { getTurnOrderState } from '../../domain/turnOrder';
-import { COLOR_PALETTE, type CharacterData } from '../../domain/types';
+import {
+  COLOR_PALETTE,
+  type CharacterData,
+  type GameSystemId,
+  type StatBlockData,
+} from '../../domain/types';
 import { useTrackerStore } from '../../state/useTrackerStore';
 import { saveImageBlob } from '../../storage/imageStore';
 import { ClickableRollText } from '../../systems/ClickableRollText';
 import { getGameSystem } from '../../systems/registry';
 import { SmartPortrait } from '../common/SmartPortrait';
+import { StatBlockEditor } from './StatBlockEditor';
+
+type InspectorEditTab = 'notes' | 'statBlock' | 'json';
 
 export function DetailsInspector() {
   const isInspectorOpen = useTrackerStore((s) => s.isInspectorOpen);
@@ -43,8 +53,15 @@ export function DetailsInspector() {
   const applyImageFileToSelected = useTrackerStore((s) => s.applyImageFileToSelected);
 
   const [isEditing, setIsEditing] = useState(false);
+  const [editTab, setEditTab] = useState<InspectorEditTab>('notes');
   const [notesDraft, setNotesDraft] = useState('');
   const [challengeDraft, setChallengeDraft] = useState('');
+  const [statBlockDraft, setStatBlockDraft] = useState<StatBlockData | undefined>(
+    undefined,
+  );
+  const [systemDraft, setSystemDraft] = useState<GameSystemId>('custom');
+  const [jsonDraft, setJsonDraft] = useState('');
+  const [jsonError, setJsonError] = useState<string | null>(null);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [imageUrlDraft, setImageUrlDraft] = useState('');
 
@@ -76,11 +93,59 @@ export function DetailsInspector() {
     setIsEditing(false);
     setAppearanceOpen(false);
     setImageUrlDraft('');
+    setJsonError(null);
     if (primary) {
       setNotesDraft(primary.notes);
       setChallengeDraft(primary.challenge.label);
+      setStatBlockDraft(primary.statBlock);
+      setSystemDraft(primary.system);
+      setJsonDraft(primary.statBlock ? JSON.stringify(primary.statBlock, null, 2) : '');
     }
   }, [primaryId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const enterEditMode = (tab: InspectorEditTab) => {
+    if (!primary || isReadOnlyRef) return;
+    setNotesDraft(primary.notes);
+    setChallengeDraft(primary.challenge.label);
+    const clonedSb = primary.statBlock
+      ? (JSON.parse(JSON.stringify(primary.statBlock)) as StatBlockData)
+      : undefined;
+    setStatBlockDraft(clonedSb);
+    setSystemDraft(primary.system);
+    setJsonDraft(clonedSb ? JSON.stringify(clonedSb, null, 2) : '');
+    setJsonError(null);
+    setEditTab(tab);
+    setIsEditing(true);
+  };
+
+  const handleSwitchEditTab = (nextTab: InspectorEditTab) => {
+    if (editTab === 'json' && nextTab !== 'json') {
+      const trimmed = jsonDraft.trim();
+      if (!trimmed) {
+        setStatBlockDraft(undefined);
+        setSystemDraft('custom');
+        setJsonError(null);
+      } else {
+        try {
+          const parsed = JSON.parse(trimmed) as Partial<StatBlockData>;
+          if (!parsed || (parsed.system !== 'dnd5e' && parsed.system !== 'pf2e')) {
+            setJsonError('Stat block JSON must be an object with "system": "dnd5e" or "pf2e".');
+            return;
+          }
+          setStatBlockDraft(parsed as StatBlockData);
+          setSystemDraft(parsed.system);
+          setJsonError(null);
+        } catch (err) {
+          setJsonError(err instanceof Error ? err.message : 'Invalid JSON');
+          return;
+        }
+      }
+    } else if (nextTab === 'json') {
+      setJsonDraft(statBlockDraft ? JSON.stringify(statBlockDraft, null, 2) : '');
+      setJsonError(null);
+    }
+    setEditTab(nextTab);
+  };
 
   const desktopVisible = isInspectorOpen;
   const mobileVisible = mobileActiveTab === 'details';
@@ -89,19 +154,81 @@ export function DetailsInspector() {
     desktopVisible ? 'lg:flex' : 'lg:hidden'
   }`;
 
-  const handleSaveNotes = () => {
+  const handleSaveEdit = () => {
     if (!primary || isReadOnlyRef) return;
-    if (selectedIds.length > 0 && selectedIds.includes(primary.id)) {
-      updateSelectedNotesAndChallenge(notesDraft, challengeDraft);
-    } else {
-      updateCharacterFields(primary.id, {
-        notes: notesDraft,
-        challenge: parseChallengeOrDefault(challengeDraft, {
-          label: challengeDraft.trim(),
-          numeric: Number.NaN,
-        }),
-      });
+
+    let finalStatBlock = statBlockDraft;
+    let finalSystem = systemDraft;
+
+    if (editTab === 'json') {
+      const trimmed = jsonDraft.trim();
+      if (!trimmed) {
+        finalStatBlock = undefined;
+        finalSystem = 'custom';
+      } else {
+        try {
+          const parsed = JSON.parse(trimmed) as Partial<StatBlockData>;
+          if (!parsed || (parsed.system !== 'dnd5e' && parsed.system !== 'pf2e')) {
+            setJsonError('Stat block JSON must be an object with "system": "dnd5e" or "pf2e".');
+            return;
+          }
+          finalStatBlock = parsed as StatBlockData;
+          finalSystem = parsed.system;
+        } catch (err) {
+          setJsonError(err instanceof Error ? err.message : 'Invalid JSON');
+          return;
+        }
+      }
     }
+
+    const statBlockChanged =
+      JSON.stringify(finalStatBlock ?? null) !==
+      JSON.stringify(primary.statBlock ?? null);
+
+    // Multi-select notes/CR bulk edit when stat block was not touched
+    if (
+      !statBlockChanged &&
+      selectedIds.length > 1 &&
+      selectedIds.includes(primary.id)
+    ) {
+      updateSelectedNotesAndChallenge(notesDraft, challengeDraft);
+      setIsEditing(false);
+      return;
+    }
+
+    const patch: Partial<CharacterData> = {
+      notes: notesDraft,
+      system: finalStatBlock ? finalStatBlock.system : finalSystem,
+      statBlock: finalStatBlock,
+      challenge: parseChallengeOrDefault(challengeDraft, {
+        label: challengeDraft.trim(),
+        numeric: Number.NaN,
+      }),
+    };
+
+    if (finalStatBlock) {
+      patch.ac = finalStatBlock.ac;
+      const safeHp = Math.max(1, finalStatBlock.hp);
+      if (safeHp !== primary.totalHp) {
+        patch.totalHp = safeHp;
+        if (primary.hp === primary.totalHp) {
+          patch.hp = safeHp;
+        }
+      }
+      if (
+        finalStatBlock.system === 'pf2e' &&
+        challengeDraft.trim() === primary.challenge.label &&
+        finalStatBlock.level !== primary.challenge.numeric
+      ) {
+        patch.challenge = {
+          label: String(finalStatBlock.level),
+          numeric: finalStatBlock.level,
+        };
+      }
+    }
+
+    updateCharacterFields(primary.id, patch);
+    setJsonError(null);
     setIsEditing(false);
   };
 
@@ -247,36 +374,52 @@ export function DetailsInspector() {
                 </>
               ) : (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (isEditing) {
-                        handleSaveNotes();
-                      } else {
-                        setNotesDraft(primary!.notes);
-                        setChallengeDraft(primary!.challenge.label);
-                        setIsEditing(true);
-                      }
-                    }}
-                    className="inline-flex items-center gap-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold py-1.5 px-3 rounded-lg shadow-xs cursor-pointer transition-colors"
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                    {isEditing ? 'Save Notes' : 'Edit Notes'}
-                  </button>
-                  {isEditing && (
-                    <button
-                      type="button"
-                      onClick={() => setIsEditing(false)}
-                      className="bg-gray-200 hover:bg-gray-300 text-gray-800 text-xs font-semibold py-1.5 px-3 rounded-lg cursor-pointer transition-colors"
-                    >
-                      Cancel
-                    </button>
+                  {isEditing ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleSaveEdit}
+                        className="inline-flex items-center gap-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold py-1.5 px-3 rounded-lg shadow-xs cursor-pointer transition-colors"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        Save
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsEditing(false);
+                          setJsonError(null);
+                        }}
+                        className="bg-gray-200 hover:bg-gray-300 text-gray-800 text-xs font-semibold py-1.5 px-3 rounded-lg cursor-pointer transition-colors"
+                      >
+                        Cancel
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => enterEditMode('statBlock')}
+                        className="inline-flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-1.5 px-2.5 rounded-lg shadow-xs cursor-pointer transition-colors"
+                      >
+                        <SlidersHorizontal className="w-3.5 h-3.5" />
+                        Edit Stat Block
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => enterEditMode('notes')}
+                        className="inline-flex items-center gap-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold py-1.5 px-2.5 rounded-lg shadow-xs cursor-pointer transition-colors"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        Edit Notes
+                      </button>
+                    </>
                   )}
                   <button
                     type="button"
                     aria-expanded={appearanceOpen}
                     onClick={() => setAppearanceOpen((o) => !o)}
-                    className="inline-flex items-center gap-1 bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-semibold py-1.5 px-3 rounded-lg cursor-pointer transition-colors ml-auto"
+                    className="inline-flex items-center gap-1 bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-semibold py-1.5 px-2.5 rounded-lg cursor-pointer transition-colors ml-auto"
                   >
                     <Palette className="w-3.5 h-3.5" />
                     Appearance
@@ -370,39 +513,107 @@ export function DetailsInspector() {
           <div className="flex-1 overflow-y-auto p-4 pb-24 lg:pb-6 space-y-4">
             {isEditing && !isReadOnlyRef ? (
               <div className="space-y-3">
-                <div className="flex items-center gap-2">
-                  <label
-                    htmlFor="notes-challenge-input"
-                    className="text-xs font-semibold text-gray-700 whitespace-nowrap"
+                {/* Edit Mode Tabs: Stat Block | GM Notes | JSON */}
+                <div
+                  role="tablist"
+                  aria-label="Edit sections"
+                  className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-gray-100 border border-gray-200"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={editTab === 'statBlock'}
+                    onClick={() => handleSwitchEditTab('statBlock')}
+                    className={`py-1.5 text-xs font-bold rounded-md transition-colors cursor-pointer ${
+                      editTab === 'statBlock'
+                        ? 'bg-white text-indigo-700 shadow-xs'
+                        : 'text-gray-600 hover:text-gray-900'
+                    }`}
                   >
-                    CR / Level:
-                  </label>
-                  <input
-                    id="notes-challenge-input"
-                    type="text"
-                    value={challengeDraft}
-                    onChange={(e) => setChallengeDraft(e.target.value)}
-                    placeholder="e.g. 1/4, 5, -1"
-                    className="flex-1 px-2.5 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <label
-                    htmlFor="notes-textarea"
-                    className="text-xs font-medium text-gray-500"
+                    Stat Block
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={editTab === 'notes'}
+                    onClick={() => handleSwitchEditTab('notes')}
+                    className={`py-1.5 text-xs font-bold rounded-md transition-colors cursor-pointer ${
+                      editTab === 'notes'
+                        ? 'bg-white text-blue-700 shadow-xs'
+                        : 'text-gray-600 hover:text-gray-900'
+                    }`}
                   >
-                    GM Notes (dice formulas like 2d6+4 or +5 become clickable in view mode)
-                  </label>
-                  <textarea
-                    id="notes-textarea"
-                    autoFocus
-                    rows={10}
-                    value={notesDraft}
-                    onChange={(e) => setNotesDraft(e.target.value)}
-                    className="w-full p-3 border border-gray-300 rounded-md font-sans text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    placeholder="Write tactics, loot, spell slots, or custom attacks..."
-                  />
+                    GM Notes
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={editTab === 'json'}
+                    onClick={() => handleSwitchEditTab('json')}
+                    className={`inline-flex items-center justify-center gap-1 py-1.5 text-xs font-bold rounded-md transition-colors cursor-pointer ${
+                      editTab === 'json'
+                        ? 'bg-white text-gray-900 shadow-xs'
+                        : 'text-gray-600 hover:text-gray-900'
+                    }`}
+                  >
+                    <FileCode2 className="w-3.5 h-3.5" />
+                    JSON
+                  </button>
                 </div>
+
+                {editTab === 'notes' ? (
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-2">
+                      <label
+                        htmlFor="notes-challenge-input"
+                        className="text-xs font-semibold text-gray-700 whitespace-nowrap"
+                      >
+                        CR / Level:
+                      </label>
+                      <input
+                        id="notes-challenge-input"
+                        type="text"
+                        value={challengeDraft}
+                        onChange={(e) => setChallengeDraft(e.target.value)}
+                        placeholder="e.g. 1/4, 5, -1"
+                        className="flex-1 px-2.5 py-1.5 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="notes-textarea"
+                        className="text-xs font-medium text-gray-500"
+                      >
+                        GM Notes (dice formulas like 2d6+4 or +5 become clickable in view mode)
+                      </label>
+                      <textarea
+                        id="notes-textarea"
+                        autoFocus
+                        rows={10}
+                        value={notesDraft}
+                        onChange={(e) => setNotesDraft(e.target.value)}
+                        className="w-full p-3 border border-gray-300 rounded-md font-sans text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        placeholder="Write tactics, loot, spell slots, or custom attacks..."
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <StatBlockEditor
+                    character={primary}
+                    statBlock={statBlockDraft}
+                    mode={editTab === 'json' ? 'json' : 'form'}
+                    jsonDraft={jsonDraft}
+                    jsonError={jsonError}
+                    onChangeStatBlock={(next, sys) => {
+                      setStatBlockDraft(next);
+                      if (sys) setSystemDraft(sys);
+                    }}
+                    onChangeJsonDraft={(raw) => {
+                      setJsonDraft(raw);
+                      setJsonError(null);
+                    }}
+                  />
+                )}
               </div>
             ) : (
               <>
@@ -415,6 +626,11 @@ export function DetailsInspector() {
                           character={primary}
                           onRoll={(expr, label) =>
                             executeRollExpression(expr, true, label)
+                          }
+                          onPatchCharacter={
+                            !isReadOnlyRef
+                              ? (patch) => updateCharacterFields(primary!.id, patch)
+                              : undefined
                           }
                         />
                       );

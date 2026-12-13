@@ -1,5 +1,8 @@
+import { SlidersHorizontal } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import type { Dnd5eAbilities, Pf2eStatBlockData } from '../../domain/types';
 import { ClickableRollText, RollChip } from '../ClickableRollText';
+import { InlineStatNumber, InlineStatText } from '../InlineStatField';
 import type { StatBlockViewProps } from '../types';
 
 const ABILITY_ORDER: Array<keyof Dnd5eAbilities> = [
@@ -15,8 +18,19 @@ function formatMod(mod: number): string {
   return mod >= 0 ? `+${mod}` : `${mod}`;
 }
 
-export function Pf2eStatBlock({ character, onRoll }: StatBlockViewProps) {
+export function Pf2eStatBlock({
+  character,
+  onRoll,
+  onPatchCharacter,
+}: StatBlockViewProps) {
   const sb = character.statBlock as Pf2eStatBlockData | undefined;
+  const canEdit = Boolean(onPatchCharacter);
+  const [editNumbersMode, setEditNumbersMode] = useState(false);
+
+  useEffect(() => {
+    setEditNumbersMode(false);
+  }, [character.id]);
+
   if (!sb || sb.system !== 'pf2e') return null;
 
   const skillEntries = Object.entries(sb.skills);
@@ -26,16 +40,57 @@ export function Pf2eStatBlock({ character, onRoll }: StatBlockViewProps) {
     onRoll(expr, detail ? `${prefix} — ${detail}` : prefix);
   };
 
+  const patchSb = (
+    sbPatch: Partial<Pf2eStatBlockData>,
+    charPatch?: Partial<typeof character>,
+  ) => {
+    if (!onPatchCharacter) return;
+    onPatchCharacter({
+      ...charPatch,
+      statBlock: { ...sb, ...sbPatch },
+    });
+  };
+
   return (
     <div className="bg-slate-50 border border-slate-300 rounded-lg p-4 sm:p-5 text-gray-900 space-y-3 shadow-inner">
       {/* Header */}
-      <div className="flex items-baseline justify-between gap-2 border-b-2 border-slate-800 pb-1.5">
-        <h3 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight uppercase">
+      <div className="flex items-center justify-between gap-2 border-b-2 border-slate-800 pb-1.5">
+        <h3 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight uppercase truncate">
           {character.name || 'Unnamed Creature'}
         </h3>
-        <span className="text-base sm:text-lg font-bold text-slate-800 whitespace-nowrap">
-          Creature {sb.level}
-        </span>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          <span className="text-base sm:text-lg font-bold text-slate-800 whitespace-nowrap">
+            Creature{' '}
+            <InlineStatNumber
+              value={sb.level}
+              ariaLabel="Stat block Creature Level"
+              editable={canEdit}
+              inputClassName="w-12"
+              onCommit={(level) =>
+                patchSb(
+                  { level },
+                  { challenge: { label: String(level), numeric: level } },
+                )
+              }
+            />
+          </span>
+          {canEdit && (
+            <button
+              type="button"
+              aria-pressed={editNumbersMode}
+              onClick={() => setEditNumbersMode((v) => !v)}
+              title="Toggle inline editing for roll bonuses (Perception, Abilities, Saves, Skills, Strikes)"
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold border transition-colors cursor-pointer ${
+                editNumbersMode
+                  ? 'bg-slate-800 text-white border-slate-800'
+                  : 'bg-slate-200/80 text-slate-800 border-slate-300 hover:bg-slate-300/70'
+              }`}
+            >
+              <SlidersHorizontal className="w-3 h-3" />
+              {editNumbersMode ? 'Done' : 'Edit #s'}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Traits & Rarity Badges */}
@@ -62,12 +117,25 @@ export function Pf2eStatBlock({ character, onRoll }: StatBlockViewProps) {
       <div className="text-sm space-y-1.5">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="font-bold">Perception</span>
-          <RollChip
-            label={perceptionStr}
-            expression={`1d20${perceptionStr}`}
-            onRoll={(expr) => rollWith(expr, 'Perception')}
-            className="text-xs"
-          />
+          {canEdit && editNumbersMode ? (
+            <InlineStatNumber
+              value={sb.perception}
+              ariaLabel="Perception bonus"
+              editable
+              formatDisplay={formatMod}
+              inputClassName="w-12"
+              onCommit={(perception) =>
+                patchSb({ perception }, { initiativeBonus: perception })
+              }
+            />
+          ) : (
+            <RollChip
+              label={perceptionStr}
+              expression={`1d20${perceptionStr}`}
+              onRoll={(expr) => rollWith(expr, 'Perception')}
+              className="text-xs"
+            />
+          )}
           {sb.senses.length > 0 && (
             <span className="text-gray-700">; {sb.senses.join(', ')}</span>
           )}
@@ -84,6 +152,26 @@ export function Pf2eStatBlock({ character, onRoll }: StatBlockViewProps) {
             <span className="font-bold">Skills</span>
             {skillEntries.map(([skill, bonus]) => {
               const modStr = formatMod(bonus);
+              if (canEdit && editNumbersMode) {
+                return (
+                  <span
+                    key={skill}
+                    className="inline-flex items-center gap-0.5 bg-white border border-slate-300 rounded px-1.5 py-0.5 text-xs"
+                  >
+                    <span className="font-semibold text-slate-800">{skill}</span>
+                    <InlineStatNumber
+                      value={bonus}
+                      ariaLabel={`${skill} skill bonus`}
+                      editable
+                      formatDisplay={formatMod}
+                      inputClassName="w-11"
+                      onCommit={(next) =>
+                        patchSb({ skills: { ...sb.skills, [skill]: next } })
+                      }
+                    />
+                  </span>
+                );
+              }
               return (
                 <RollChip
                   key={skill}
@@ -105,12 +193,26 @@ export function Pf2eStatBlock({ character, onRoll }: StatBlockViewProps) {
           return (
             <div key={abbr} className="flex flex-col items-center">
               <span className="text-xs font-bold uppercase text-slate-700">{abbr}</span>
-              <RollChip
-                label={modStr}
-                expression={`1d20${modStr}`}
-                onRoll={(expr) => rollWith(expr, abbr.toUpperCase())}
-                className="text-xs mt-0.5"
-              />
+              {canEdit && editNumbersMode ? (
+                <InlineStatNumber
+                  value={sb.abilities[abbr]}
+                  ariaLabel={`${abbr.toUpperCase()} modifier`}
+                  editable
+                  formatDisplay={formatMod}
+                  inputClassName="w-11"
+                  className="text-xs font-mono mt-0.5"
+                  onCommit={(next) =>
+                    patchSb({ abilities: { ...sb.abilities, [abbr]: next } })
+                  }
+                />
+              ) : (
+                <RollChip
+                  label={modStr}
+                  expression={`1d20${modStr}`}
+                  onRoll={(expr) => rollWith(expr, abbr.toUpperCase())}
+                  className="text-xs mt-0.5"
+                />
+              )}
             </div>
           );
         })}
@@ -120,34 +222,90 @@ export function Pf2eStatBlock({ character, onRoll }: StatBlockViewProps) {
       <div className="text-sm space-y-1.5">
         <div className="flex flex-wrap items-center gap-2">
           <span>
-            <span className="font-bold">AC</span> {sb.ac}
+            <span className="font-bold">AC</span>{' '}
+            <InlineStatNumber
+              value={sb.ac}
+              ariaLabel="Stat block AC"
+              editable={canEdit}
+              className="font-medium"
+              onCommit={(ac) => patchSb({ ac }, { ac })}
+            />
             {sb.acDetails ? ` (${sb.acDetails})` : ''};
           </span>
           <span className="font-bold">Fort</span>
-          <RollChip
-            label={formatMod(sb.saves.fortitude)}
-            expression={`1d20${formatMod(sb.saves.fortitude)}`}
-            onRoll={(expr) => rollWith(expr, 'Fortitude')}
-            className="text-xs"
-          />
+          {canEdit && editNumbersMode ? (
+            <InlineStatNumber
+              value={sb.saves.fortitude}
+              ariaLabel="Fortitude save"
+              editable
+              formatDisplay={formatMod}
+              inputClassName="w-11"
+              onCommit={(fortitude) =>
+                patchSb({ saves: { ...sb.saves, fortitude } })
+              }
+            />
+          ) : (
+            <RollChip
+              label={formatMod(sb.saves.fortitude)}
+              expression={`1d20${formatMod(sb.saves.fortitude)}`}
+              onRoll={(expr) => rollWith(expr, 'Fortitude')}
+              className="text-xs"
+            />
+          )}
           <span className="font-bold">Ref</span>
-          <RollChip
-            label={formatMod(sb.saves.reflex)}
-            expression={`1d20${formatMod(sb.saves.reflex)}`}
-            onRoll={(expr) => rollWith(expr, 'Reflex')}
-            className="text-xs"
-          />
+          {canEdit && editNumbersMode ? (
+            <InlineStatNumber
+              value={sb.saves.reflex}
+              ariaLabel="Reflex save"
+              editable
+              formatDisplay={formatMod}
+              inputClassName="w-11"
+              onCommit={(reflex) => patchSb({ saves: { ...sb.saves, reflex } })}
+            />
+          ) : (
+            <RollChip
+              label={formatMod(sb.saves.reflex)}
+              expression={`1d20${formatMod(sb.saves.reflex)}`}
+              onRoll={(expr) => rollWith(expr, 'Reflex')}
+              className="text-xs"
+            />
+          )}
           <span className="font-bold">Will</span>
-          <RollChip
-            label={formatMod(sb.saves.will)}
-            expression={`1d20${formatMod(sb.saves.will)}`}
-            onRoll={(expr) => rollWith(expr, 'Will')}
-            className="text-xs"
-          />
+          {canEdit && editNumbersMode ? (
+            <InlineStatNumber
+              value={sb.saves.will}
+              ariaLabel="Will save"
+              editable
+              formatDisplay={formatMod}
+              inputClassName="w-11"
+              onCommit={(will) => patchSb({ saves: { ...sb.saves, will } })}
+            />
+          ) : (
+            <RollChip
+              label={formatMod(sb.saves.will)}
+              expression={`1d20${formatMod(sb.saves.will)}`}
+              onRoll={(expr) => rollWith(expr, 'Will')}
+              className="text-xs"
+            />
+          )}
         </div>
 
         <div>
-          <span className="font-bold">HP</span> {sb.hp}
+          <span className="font-bold">HP</span>{' '}
+          <InlineStatNumber
+            value={sb.hp}
+            ariaLabel="Stat block Max HP"
+            editable={canEdit}
+            className="font-medium"
+            onCommit={(hp) => {
+              const safeHp = Math.max(1, hp);
+              const keepFull = character.hp === character.totalHp;
+              patchSb(
+                { hp: safeHp },
+                { totalHp: safeHp, ...(keepFull ? { hp: safeHp } : {}) },
+              );
+            }}
+          />
           {sb.hpDetails ? ` (${sb.hpDetails})` : ''}
           {sb.immunities.length > 0 && (
             <>
@@ -167,7 +325,13 @@ export function Pf2eStatBlock({ character, onRoll }: StatBlockViewProps) {
         </div>
 
         <div>
-          <span className="font-bold">Speed</span> {sb.speed}
+          <span className="font-bold">Speed</span>{' '}
+          <InlineStatText
+            value={sb.speed}
+            ariaLabel="Stat block Speed"
+            editable={canEdit}
+            onCommit={(speed) => patchSb({ speed })}
+          />
         </div>
       </div>
 
@@ -183,12 +347,28 @@ export function Pf2eStatBlock({ character, onRoll }: StatBlockViewProps) {
               <div key={`${strike.name}-${idx}`} className="text-sm leading-relaxed">
                 <span className="font-bold capitalize">{strike.attackType}</span>{' '}
                 <span className="font-semibold text-slate-900">{strike.name}</span>{' '}
-                <RollChip
-                  label={modStr}
-                  expression={`1d20${modStr}`}
-                  onRoll={(expr) => rollWith(expr, `${strike.name} Strike`)}
-                  className="text-xs"
-                />
+                {canEdit && editNumbersMode ? (
+                  <InlineStatNumber
+                    value={strike.bonus}
+                    ariaLabel={`${strike.name} attack bonus`}
+                    editable
+                    formatDisplay={formatMod}
+                    inputClassName="w-11"
+                    onCommit={(bonus) => {
+                      const nextStrikes = sb.strikes.map((s, sIdx) =>
+                        sIdx === idx ? { ...s, bonus } : s,
+                      );
+                      patchSb({ strikes: nextStrikes });
+                    }}
+                  />
+                ) : (
+                  <RollChip
+                    label={modStr}
+                    expression={`1d20${modStr}`}
+                    onRoll={(expr) => rollWith(expr, `${strike.name} Strike`)}
+                    className="text-xs"
+                  />
+                )}
                 {strike.traits.length > 0 && (
                   <span className="text-gray-600"> ({strike.traits.join(', ')})</span>
                 )}

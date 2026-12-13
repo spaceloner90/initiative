@@ -214,6 +214,12 @@ describe('Tabbed CompendiumDrawer, Reference Packs & Contextual SelectionActionB
       within(inspector).queryByRole('button', { name: 'Edit Notes' }),
     ).not.toBeInTheDocument();
     expect(
+      within(inspector).queryByRole('button', { name: 'Edit Stat Block' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(inspector).queryByRole('button', { name: 'Edit #s' }),
+    ).not.toBeInTheDocument();
+    expect(
       within(inspector).getByRole('button', { name: /Add to Shelf/ }),
     ).toBeInTheDocument();
     expect(

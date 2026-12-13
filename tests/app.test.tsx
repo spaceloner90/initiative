@@ -153,7 +153,7 @@ describe('Initiative Tracker UI feature tests', () => {
     fireEvent.change(textarea, {
       target: { value: 'Carries a rusty key. Trap deals 2d4 damage.' },
     });
-    fireEvent.click(within(inspector).getByRole('button', { name: 'Save Notes' }));
+    fireEvent.click(within(inspector).getByRole('button', { name: 'Save' }));
 
     expect(within(inspector).getByText(/Carries a rusty key/)).toBeInTheDocument();
     expect(within(inspector).getByRole('button', { name: '2d4' })).toBeInTheDocument();
@@ -165,6 +165,71 @@ describe('Initiative Tracker UI feature tests', () => {
     );
     const goblinId = goblinWrapper.dataset.cardId!;
     expect(useTrackerStore.getState().characters[goblinId].bgColor).toBe('bg-rose-500');
+  });
+
+  it('supports inline stat tweaking and full structured/JSON Stat Block editing for shelf monsters', () => {
+    render(<App />);
+
+    const shelf = screen.getByTestId('initiative-shelf');
+    const goblinWrapper = within(shelf)
+      .getAllByText('Goblin 1')[0]
+      .closest('[data-card-id]') as HTMLElement;
+    const goblinId = goblinWrapper.dataset.cardId!;
+    fireEvent.doubleClick(goblinWrapper.firstElementChild!);
+
+    const inspector = screen.getByTestId('details-inspector');
+
+    // 1. Inline edit AC 15 -> 18 directly in the stat block
+    fireEvent.click(within(inspector).getByRole('button', { name: 'Stat block AC' }));
+    const acInput = within(inspector).getByRole('textbox', { name: 'Stat block AC' });
+    fireEvent.change(acInput, { target: { value: '18' } });
+    fireEvent.keyDown(acInput, { key: 'Enter' });
+    expect(useTrackerStore.getState().characters[goblinId].ac).toBe(18);
+    expect(
+      (useTrackerStore.getState().characters[goblinId].statBlock as { ac: number }).ac,
+    ).toBe(18);
+
+    // 2. Inline edit DEX score 14 -> 18 -> roll chip recalculates to (+4)
+    fireEvent.click(
+      within(inspector).getByRole('button', { name: 'Stat block DEX score' }),
+    );
+    const dexInput = within(inspector).getByRole('textbox', {
+      name: 'Stat block DEX score',
+    });
+    fireEvent.change(dexInput, { target: { value: '18' } });
+    fireEvent.keyDown(dexInput, { key: 'Enter' });
+    expect(within(inspector).getByRole('button', { name: '(+4)' })).toBeInTheDocument();
+
+    // 3. Toggle inline "Edit #s" -> edit Stealth skill +6 -> +9 -> click Done
+    fireEvent.click(within(inspector).getByRole('button', { name: 'Edit #s' }));
+    fireEvent.click(
+      within(inspector).getByRole('button', { name: 'Stealth skill bonus' }),
+    );
+    const stealthInput = within(inspector).getByRole('textbox', {
+      name: 'Stealth skill bonus',
+    });
+    fireEvent.change(stealthInput, { target: { value: '9' } });
+    fireEvent.keyDown(stealthInput, { key: 'Enter' });
+    fireEvent.click(within(inspector).getByRole('button', { name: 'Done' }));
+    expect(
+      within(inspector).getByRole('button', { name: 'Stealth +9' }),
+    ).toBeInTheDocument();
+
+    // 4. Open full structured Stat Block Editor -> change Speed & add Action -> Save
+    fireEvent.click(within(inspector).getByRole('button', { name: 'Edit Stat Block' }));
+    const speedInput = within(inspector).getByLabelText('Edit Speed');
+    fireEvent.change(speedInput, { target: { value: '40 ft., climb 20 ft.' } });
+    fireEvent.click(within(inspector).getByRole('button', { name: 'Save' }));
+    expect(within(inspector).getByText('40 ft., climb 20 ft.')).toBeInTheDocument();
+
+    // 5. JSON tab validates invalid syntax before saving
+    fireEvent.click(within(inspector).getByRole('button', { name: 'Edit Stat Block' }));
+    fireEvent.click(within(inspector).getByRole('tab', { name: 'JSON' }));
+    const jsonBox = within(inspector).getByLabelText('Raw Stat Block JSON');
+    fireEvent.change(jsonBox, { target: { value: '{broken json' } });
+    fireEvent.click(within(inspector).getByRole('button', { name: 'Save' }));
+    expect(within(inspector).getByRole('alert')).toBeInTheDocument();
+    fireEvent.click(within(inspector).getByRole('button', { name: 'Cancel' }));
   });
 
   it('supports Follow Active Turn in DetailsInspector, updates Active Turn banner on Next/Last Turn, and live-updates on single-click', () => {
@@ -326,12 +391,102 @@ describe('Initiative Tracker UI feature tests', () => {
       />,
     );
 
-    expect(screen.getByText('Creature -1')).toBeInTheDocument();
+    expect(screen.getByText(/Creature/)).toHaveTextContent('Creature -1');
     expect(screen.getByText('Dogslicer')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '+8' }));
     expect(onRoll).toHaveBeenCalledWith('1d20+8', 'Goblin Warrior — Dogslicer Strike');
     fireEvent.click(screen.getByRole('button', { name: '1d6' }));
     expect(onRoll).toHaveBeenCalledWith('1d6', 'Goblin Warrior — Dogslicer Damage');
+  });
+
+  it('supports inline AC, Level, and Strike bonus editing on PF2e stat blocks', () => {
+    const onRoll = vi.fn();
+    const onPatch = vi.fn();
+    render(
+      <Pf2eStatBlock
+        onRoll={onRoll}
+        onPatchCharacter={onPatch}
+        character={{
+          id: 'pf2e-edit-test',
+          system: 'pf2e',
+          name: 'Goblin Warrior',
+          hp: 6,
+          totalHp: 6,
+          ac: 16,
+          initiative: 0,
+          initiativeBonus: 2,
+          statuses: [],
+          bgColor: 'bg-green-500',
+          bgImageKey: '',
+          challenge: { label: '-1', numeric: -1 },
+          notes: '',
+          statBlock: {
+            system: 'pf2e',
+            level: -1,
+            size: 'Small',
+            rarity: 'common',
+            traits: ['Goblin'],
+            ac: 16,
+            acDetails: '',
+            hp: 6,
+            hpDetails: '',
+            perception: 2,
+            senses: [],
+            speed: '25 ft.',
+            abilities: { str: 0, dex: 3, con: 1, int: 0, wis: -1, cha: 1 },
+            saves: { fortitude: 5, reflex: 7, will: 3 },
+            skills: { Stealth: 6 },
+            languages: ['Goblin'],
+            immunities: [],
+            weaknesses: [],
+            resistances: [],
+            passives: [],
+            strikes: [
+              {
+                name: 'Dogslicer',
+                attackType: 'melee',
+                bonus: 8,
+                damage: ['1d6 slashing'],
+                traits: ['agile'],
+                description: '',
+              },
+            ],
+            actions: [],
+            spellcasting: [],
+            equipment: [],
+            publicNotes: '',
+          },
+        }}
+      />,
+    );
+
+    // Inline AC tweak
+    fireEvent.click(screen.getByRole('button', { name: 'Stat block AC' }));
+    const acInput = screen.getByRole('textbox', { name: 'Stat block AC' });
+    fireEvent.change(acInput, { target: { value: '19' } });
+    fireEvent.keyDown(acInput, { key: 'Enter' });
+    expect(onPatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ac: 19,
+        statBlock: expect.objectContaining({ ac: 19 }),
+      }),
+    );
+
+    // Toggle Edit #s -> tweak Strike attack bonus +8 -> +11
+    fireEvent.click(screen.getByRole('button', { name: 'Edit #s' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Dogslicer attack bonus' }));
+    const strikeInput = screen.getByRole('textbox', {
+      name: 'Dogslicer attack bonus',
+    });
+    fireEvent.change(strikeInput, { target: { value: '11' } });
+    fireEvent.keyDown(strikeInput, { key: 'Enter' });
+    expect(onPatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        statBlock: expect.objectContaining({
+          strikes: [expect.objectContaining({ name: 'Dogslicer', bonus: 11 })],
+        }),
+      }),
+    );
   });
 
   it('lazy-loads 5e SRD spellbook and renders expandable inline spell descriptions with named clickable dice', async () => {
