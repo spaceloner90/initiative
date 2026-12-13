@@ -170,12 +170,21 @@ describe('Initiative Tracker UI feature tests', () => {
     expect(within(inspector).getByText(/Carries a rusty key/)).toBeInTheDocument();
     expect(within(inspector).getByRole('button', { name: '2d4' })).toBeInTheDocument();
 
-    // Open touch-friendly Appearance controls & change card color without right-click
+    // Open touch-friendly Appearance controls: picking a color preserves portrait image!
     fireEvent.click(within(inspector).getByRole('button', { name: 'Appearance' }));
+    const goblinId = goblinWrapper.dataset.cardId!;
+    const originalImg = useTrackerStore.getState().characters[goblinId].bgImageKey;
+    expect(originalImg).toBeTruthy();
+
     fireEvent.click(
       within(inspector).getByRole('button', { name: 'Set card color bg-rose-500' }),
     );
-    const goblinId = goblinWrapper.dataset.cardId!;
+    expect(useTrackerStore.getState().characters[goblinId].bgColor).toBe('bg-rose-500');
+    expect(useTrackerStore.getState().characters[goblinId].bgImageKey).toBe(originalImg);
+
+    // Explicit Clear Image button removes portrait while preserving the chosen color
+    fireEvent.click(within(inspector).getByRole('button', { name: 'Clear Image' }));
+    expect(useTrackerStore.getState().characters[goblinId].bgImageKey).toBe('');
     expect(useTrackerStore.getState().characters[goblinId].bgColor).toBe('bg-rose-500');
   });
 

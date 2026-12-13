@@ -176,6 +176,7 @@ export interface TrackerState {
   applyColorToSelected: (bgColor: string) => Promise<void>;
   applyImageUrlToSelected: (url: string) => void;
   applyImageFileToSelected: (file: File) => Promise<void>;
+  clearImageOnSelected: () => Promise<void>;
 
   // Compendium & Reference Packs
   setActiveCompendiumTab: (tabId: string) => void;
@@ -1053,13 +1054,47 @@ export const useTrackerStore = create<TrackerState>((set, get) => ({
     for (const id of state.selectedIds) {
       const char = nextChars[id];
       if (!char) continue;
-      const updated = { ...char, bgColor, bgImageKey: '' };
+      const updated = { ...char, bgColor };
       nextChars[id] = updated;
       dirty.push(updated);
     }
 
     set({ characters: nextChars });
     await putCharactersBulk(dirty);
+  },
+
+  clearImageOnSelected: async () => {
+    const state = get();
+    const nextChars = { ...state.characters };
+    const dirty: CharacterData[] = [];
+    const candidateImages = new Set<string>();
+
+    for (const id of state.selectedIds) {
+      const char = nextChars[id];
+      if (!char || !char.bgImageKey) continue;
+      if (isIndexedDbImageKey(char.bgImageKey)) {
+        candidateImages.add(char.bgImageKey);
+      }
+      const updated = { ...char, bgImageKey: '' };
+      nextChars[id] = updated;
+      dirty.push(updated);
+    }
+
+    if (dirty.length === 0) return;
+
+    const stillUsedImages = new Set(
+      Object.values(nextChars)
+        .map((c) => c.bgImageKey)
+        .filter(isIndexedDbImageKey),
+    );
+
+    set({ characters: nextChars });
+    await putCharactersBulk(dirty);
+    for (const imgKey of candidateImages) {
+      if (!stillUsedImages.has(imgKey)) {
+        await deleteImageBlob(imgKey);
+      }
+    }
   },
 
   applyImageUrlToSelected: (url) => {

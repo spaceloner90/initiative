@@ -3,6 +3,7 @@ import {
   ChevronDown,
   ChevronRight,
   FileCode2,
+  ImageOff,
   Lock,
   Palette,
   Pencil,
@@ -48,6 +49,7 @@ export function DetailsInspector() {
   const applyColorToSelected = useTrackerStore((s) => s.applyColorToSelected);
   const applyImageUrlToSelected = useTrackerStore((s) => s.applyImageUrlToSelected);
   const applyImageFileToSelected = useTrackerStore((s) => s.applyImageFileToSelected);
+  const clearImageOnSelected = useTrackerStore((s) => s.clearImageOnSelected);
 
   const [isEditing, setIsEditing] = useState(false);
   const [editTab, setEditTab] = useState<InspectorEditTab>('notes');
@@ -231,7 +233,16 @@ export function DetailsInspector() {
     if (selectedIds.length > 0 && selectedIds.includes(primary.id)) {
       await applyColorToSelected(color);
     } else {
-      updateCharacterFields(primary.id, { bgColor: color, bgImageKey: '' });
+      updateCharacterFields(primary.id, { bgColor: color });
+    }
+  };
+
+  const handleClearImage = async () => {
+    if (!primary || isReadOnlyRef || !primary.bgImageKey) return;
+    if (selectedIds.length > 0 && selectedIds.includes(primary.id)) {
+      await clearImageOnSelected();
+    } else {
+      updateCharacterFields(primary.id, { bgImageKey: '' });
     }
   };
 
@@ -465,20 +476,39 @@ export function DetailsInspector() {
                   />
                 </div>
 
+                {primary.bgImageKey && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => void handleClearImage()}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-md active:scale-95 transition-all cursor-pointer"
+                    >
+                      <ImageOff className="w-3.5 h-3.5" />
+                      Clear Image
+                    </button>
+                  </div>
+                )}
+
                 <div>
                   <span className="block text-[11px] font-semibold text-gray-700 mb-1.5">
-                    Card Color (clears image)
+                    Card Color (frame &amp; backdrop)
                   </span>
                   <div className="grid grid-cols-9 gap-1.5">
-                    {COLOR_PALETTE.map((color) => (
-                      <button
-                        key={color}
-                        type="button"
-                        aria-label={`Set card color ${color}`}
-                        onClick={() => void handleApplyColor(color)}
-                        className={`w-6 h-6 rounded-full ${color} border-2 border-white shadow hover:scale-110 transition-transform cursor-pointer`}
-                      />
-                    ))}
+                    {COLOR_PALETTE.map((color) => {
+                      const isCurrent = primary.bgColor === color;
+                      return (
+                        <button
+                          key={color}
+                          type="button"
+                          aria-label={`Set card color ${color}`}
+                          aria-pressed={isCurrent}
+                          onClick={() => void handleApplyColor(color)}
+                          className={`w-6 h-6 rounded-full ${color} border-2 border-white shadow hover:scale-110 transition-transform cursor-pointer ${
+                            isCurrent ? 'ring-2 ring-indigo-600 scale-110' : ''
+                          }`}
+                        />
+                      );
+                    })}
                   </div>
                 </div>
               </div>

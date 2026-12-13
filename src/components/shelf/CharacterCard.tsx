@@ -174,7 +174,6 @@ export function CharacterCard({
   };
 
   const damageTaken = character.totalHp - character.hp;
-  const hasNotesOrStatBlock = Boolean(character.statBlock || character.notes.trim());
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -199,9 +198,9 @@ export function CharacterCard({
           character.bgColor
         } ${isSelected ? 'card-highlighted z-10' : 'hover:-translate-y-1'}`}
       >
-        {/* Lazy portrait background */}
+        {/* Lazy portrait framed inside a 6px card-color border so color stays visible on full-art & behind transparent PNGs */}
         {character.bgImageKey && (
-          <div className="absolute inset-0 pointer-events-none">
+          <div className="absolute inset-1.5 rounded-[8px] overflow-hidden pointer-events-none">
             <SmartPortrait
               imageKey={character.bgImageKey}
               alt={character.name || 'Character portrait'}
@@ -213,7 +212,7 @@ export function CharacterCard({
         )}
 
         {hasLoadedImage && (
-          <div className="absolute inset-0 bg-black/40 pointer-events-none" />
+          <div className="absolute inset-1.5 rounded-[8px] bg-black/40 pointer-events-none" />
         )}
 
         <div className="relative z-10 flex flex-col items-center flex-shrink-0">
@@ -336,14 +335,6 @@ export function CharacterCard({
             </span>
           ))}
         </div>
-
-        {/* Subtle indicator dot when stat block or GM notes exist */}
-        {hasNotesOrStatBlock && (
-          <span
-            title="Double-click to view stat block & notes"
-            className="absolute bottom-2 right-2 z-20 w-2.5 h-2.5 rounded-full bg-white/85 ring-2 ring-black/30 pointer-events-none"
-          />
-        )}
       </div>
 
       {/* MOBILE COMPACT ROW VIEW (< sm) */}
